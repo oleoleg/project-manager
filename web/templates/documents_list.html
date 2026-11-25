@@ -1,8 +1,7 @@
 {{ define "documents_list.html" }}
 {{ template "layout_header" . }}
 
-{{ $c := .Contract }}
-{{ $base := printf "/contracts/%s" $c.ID }}
+{{ $c := .Contract }} 
 
 <div class="page-header">
     <div class="contract-title">
@@ -23,9 +22,8 @@
             {{ end }}
         </p>
         <div class="breadcrumb" style="margin-bottom: 16px;">
-            <a href="{{ $base }}">Договор {{ $c.ID }}</a>
+            <a href="/contracts/{{ $c.ID }}">Договор {{ $c.ID }}</a>
             &rarr; <a href="/contracts/{{ $c.ID }}/stages">Этапы</a> 
-            &rarr; <a href="/contracts/{{ $c.ID }}/stages/costs">Затраты этапов</a>
             &rarr; <a href="/contracts/{{ $c.ID }}/budget">ФинПлан</a>
             &rarr; <a href="/contracts/{{ $c.ID }}/budget/fact">ФинФакт</a>
             &rarr; <a href="/contracts/{{ $c.ID }}/budget/compare">Сравнение</a>
@@ -39,9 +37,9 @@
         {{ end }}
         {{ if .CanEdit }}
             {{ if not .HasMainDoc }}
-                <a href="{{ $base }}/documents/new?type=main" class="btn btn-sm btn-primary">+ Основной договор</a>
+                <a href="/contracts/{{ $c.ID }}/documents/new?type=main" class="btn btn-sm btn-primary">+ Основной договор</a>
             {{ end }}
-            <a href="{{ $base }}/documents/new?type=addendum" class="btn btn-sm btn-primary">+ Доп. соглашение (ДС)</a>
+            <a href="/contracts/{{ $c.ID }}/documents/new?type=addendum" class="btn btn-sm btn-primary">+ Доп. соглашение (ДС)</a>
         {{ end }}
     </div>
     
@@ -74,7 +72,7 @@
             <tr>
                 <td>{{ call $.DocTypeName $doc.DocType }}</td>
                 <td>
-                    <a href="{{ $base }}/documents/{{ $doc.ID }}">
+                    <a href="/contracts/{{ $c.ID }}/documents/{{ $doc.ID }}">
                         <strong>
                             {{ if $doc.Number }}№ {{ $doc.Number }}{{ end }}
                             {{ if $doc.DocDate }} от {{ $doc.DocDate.Format "02.01.2006" }}{{ end }}
@@ -107,7 +105,7 @@
                             <button type="button" class="btn btn-sm js-open-doc-file" data-path="{{ $c.ProjectURL }}\{{ $latest.AttachmentsRelPath }}">📁 Приложения</button>
                         {{ end }}
                     {{ end }}
-                    <a href="{{ $base }}/documents/{{ $doc.ID }}" class="btn btn-sm btn-primary">Версии и история</a>
+                    <a href="/contracts/{{ $c.ID }}/documents/{{ $doc.ID }}" class="btn btn-sm btn-primary">Версии и история</a>
                 </td>
             </tr>
             {{ end }}

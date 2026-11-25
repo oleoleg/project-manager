@@ -331,7 +331,6 @@ func startHTTPServer(stopCh <-chan struct{}) {
 		r.Get("/contracts/{id}", contractH.Show)
 		r.Get("/contracts/{id}/open-folder", contractH.OpenFolder)
 		r.Get("/contracts/{id}/stages", stageH.List)
-		r.Get("/contracts/{id}/stages/costs", stageH.CostsIndex)
 
 		// Акты этапа (JSON API для модального окна)
 		r.Get("/contracts/{id}/stages/{guid}/acts.json", actH.ListJSON)
