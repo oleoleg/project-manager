@@ -15,6 +15,7 @@ type Stage struct {
 	AdvancePercent     float64
 	StartConditions    string
 	EndConditions      string
+	StartDatePlan      *time.Time
 	CloseDatePlan      *time.Time
 	ResponsiblePerson  string
 	StatusCode         int16

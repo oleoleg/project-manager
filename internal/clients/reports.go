@@ -19,16 +19,22 @@ const (
 
 // ReportsClient — проксирующий клиент API «Работа сотрудников по проектам».
 // Ничего не кэширует и не сохраняет: каждый вызов — один HTTP-запрос.
+// URL берётся через urlProvider на каждый вызов, чтобы правка в настройках
+// применялась без перезапуска службы.
 type ReportsClient struct {
-	baseURL string
-	http    *http.Client
+	urlProvider func() string
+	http        *http.Client
 }
 
-func NewReportsClient(baseURL string) *ReportsClient {
+func NewReportsClient(urlProvider func() string) *ReportsClient {
 	return &ReportsClient{
-		baseURL: strings.TrimRight(baseURL, "/"),
-		http:    &http.Client{Timeout: 30 * time.Second},
+		urlProvider: urlProvider,
+		http:        &http.Client{Timeout: 30 * time.Second},
 	}
+}
+
+func (c *ReportsClient) baseURL() string {
+	return strings.TrimRight(c.urlProvider(), "/")
 }
 
 // ReportsQuery — параметры выборки отчётов (все опциональны).
@@ -46,7 +52,7 @@ type ReportsQuery struct {
 
 // FetchReports — один GET /reports с параметрами. Возвращает страницу как есть.
 func (c *ReportsClient) FetchReports(ctx context.Context, q ReportsQuery) (*ReportsResponse, error) {
-	u, err := url.Parse(c.baseURL + "/reports")
+	u, err := url.Parse(c.baseURL() + "/reports")
 	if err != nil {
 		return nil, fmt.Errorf("parse reports url: %w", err)
 	}
@@ -89,7 +95,7 @@ func (c *ReportsClient) FetchReports(ctx context.Context, q ReportsQuery) (*Repo
 
 func (c *ReportsClient) FetchWorkTypes(ctx context.Context) ([]WorktypeItem, error) {
 	var resp WorktypesResponse
-	if err := c.getJSON(ctx, c.baseURL+"/worktypes", &resp); err != nil {
+	if err := c.getJSON(ctx, c.baseURL()+"/worktypes", &resp); err != nil {
 		return nil, fmt.Errorf("fetch worktypes: %w", err)
 	}
 	return resp.Items, nil
@@ -97,7 +103,7 @@ func (c *ReportsClient) FetchWorkTypes(ctx context.Context) ([]WorktypeItem, err
 
 func (c *ReportsClient) FetchUsers(ctx context.Context) ([]UserItem, error) {
 	var resp UsersResponse
-	if err := c.getJSON(ctx, c.baseURL+"/users", &resp); err != nil {
+	if err := c.getJSON(ctx, c.baseURL()+"/users", &resp); err != nil {
 		return nil, fmt.Errorf("fetch users: %w", err)
 	}
 	return resp.Items, nil
@@ -105,7 +111,7 @@ func (c *ReportsClient) FetchUsers(ctx context.Context) ([]UserItem, error) {
 
 func (c *ReportsClient) FetchProjects(ctx context.Context) ([]ProjectItem, error) {
 	var resp ProjectsResponse
-	if err := c.getJSON(ctx, c.baseURL+"/projects", &resp); err != nil {
+	if err := c.getJSON(ctx, c.baseURL()+"/projects", &resp); err != nil {
 		return nil, fmt.Errorf("fetch projects: %w", err)
 	}
 	return resp.Items, nil
@@ -113,7 +119,7 @@ func (c *ReportsClient) FetchProjects(ctx context.Context) ([]ProjectItem, error
 
 func (c *ReportsClient) FetchDepartments(ctx context.Context) ([]DepartmentItem, error) {
 	var resp DepartmentsResponse
-	if err := c.getJSON(ctx, c.baseURL+"/departments", &resp); err != nil {
+	if err := c.getJSON(ctx, c.baseURL()+"/departments", &resp); err != nil {
 		return nil, fmt.Errorf("fetch departments: %w", err)
 	}
 	return resp.Items, nil
@@ -131,7 +137,7 @@ func (c *ReportsClient) UpdateReports(ctx context.Context, updates []UpdateItem)
 		return nil, fmt.Errorf("marshal updates: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/reports/update-work", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL()+"/reports/update-work", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

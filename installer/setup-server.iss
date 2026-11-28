@@ -79,6 +79,7 @@ var
   DBPage: TInputQueryWizardPage;
   HTTPPage: TInputQueryWizardPage;
   AdminPage: TInputQueryWizardPage;
+  ReportsPage: TInputQueryWizardPage;
 
 procedure InitializeWizard();
 begin
@@ -118,6 +119,15 @@ begin
 
   AdminPage.Values[0] := 'admin';
   AdminPage.Values[1] := 'admin123';
+
+  // --- Страница 4: Сервер Рапортов ---
+  ReportsPage := CreateInputQueryPage(AdminPage.ID,
+    'Сервер Рапортов',
+    'Укажите адрес API сервера Рапортов сотрудников',
+    'Этот адрес будет использоваться для интеграции с базой данных Рапортов. Позже его можно изменить в настройках сервера.');
+  ReportsPage.Add('URL Сервера Рапортов:', False);
+  
+  ReportsPage.Values[0] := 'http://192.168.0.200:8005/reports/api/database';
 end;
 
 function GenerateRandomSecret(): String;
@@ -151,7 +161,8 @@ begin
       'SESSION_SECRET=' + GenerateRandomSecret() + #13#10 +
       'BOOTSTRAP_ADMIN_USERNAME=' + AdminPage.Values[0] + #13#10 +
       'BOOTSTRAP_ADMIN_PASSWORD=' + AdminPage.Values[1] + #13#10 +
-      'BOOTSTRAP_ADMIN_FULLNAME=Администратор' + #13#10;
-    SaveStringToFile(EnvFile, EnvContent, False);
+      'BOOTSTRAP_ADMIN_FULLNAME=Администратор' + #13#10 +
+      'REPORTS_API_URL=' + ReportsPage.Values[0] + #13#10; // <--- ДОБАВЛЕНО
+    SaveStringToFile(EnvFile, UTF8Encode(EnvContent), False);
   end;
 end;

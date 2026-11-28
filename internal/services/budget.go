@@ -4,18 +4,25 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
+	"github.com/oleoleg/project-manager/internal/clients"
 	"github.com/oleoleg/project-manager/internal/db"
 	"github.com/oleoleg/project-manager/internal/models"
 )
 
 type BudgetService struct {
-	repo *db.BudgetRepo
+	repo          *db.BudgetRepo
+	reportsClient *clients.ReportsClient
 }
 
-func NewBudgetService(repo *db.BudgetRepo) *BudgetService {
-	return &BudgetService{repo: repo}
+func NewBudgetService(repo *db.BudgetRepo, reportsClient *clients.ReportsClient) *BudgetService {
+	return &BudgetService{
+		repo:          repo,
+		reportsClient: reportsClient,
+	}
 }
 
 func (s *BudgetService) GetSettings(ctx context.Context, contractID string) (models.BudgetSettings, bool, error) {
@@ -117,9 +124,32 @@ func (s *BudgetService) GeneratePlan(ctx context.Context, contractID string, use
 		stageCosts := costsByStage[st.GUID]
 		totalCostForStage := stageTotalCost[st.GUID]
 
+		start := settings.ProjectStartDate // дефолт из настроек проекта
+		if st.StartDatePlan != nil {
+			start = *st.StartDatePlan // если у этапа задан свой старт — берем его
+		}
+
 		closeDate := settings.ProjectStartDate
 		if st.CloseDatePlan != nil {
 			closeDate = *st.CloseDatePlan
+		}
+
+		end := closeDate
+		if end.Before(start) {
+			end = start // защита, если закрытие раньше старта
+		}
+
+		// Вспомогательная функция для получения списка месяцев между двумя датами
+		getMonthsBetween := func(start, end time.Time) []time.Time {
+			var months []time.Time
+			current := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, start.Location())
+			endMonth := time.Date(end.Year(), end.Month(), 1, 0, 0, 0, 0, end.Location())
+
+			for !current.After(endMonth) {
+				months = append(months, current)
+				current = current.AddDate(0, 1, 0)
+			}
+			return months
 		}
 
 		if len(stageCosts) == 0 {
@@ -209,31 +239,77 @@ func (s *BudgetService) GeneratePlan(ctx context.Context, contractID string, use
 			}
 
 			if c.FOTPlan > 0 {
-				opDate := closeDate.AddDate(0, 0, -15)
-				lines = append(lines, models.BudgetPlanLine{
-					StageNumber:   st.StageNumber,
-					StageName:     st.Name,
-					WorkKind:      c.WorkKind,
-					Name:          "Зарплата сотрудникам. " + st.Name,
-					OperationDate: opDate,
-					DelayDays:     0,
-					PaymentDate:   opDate,
-					Expense:       c.FOTPlan,
-					OperationType: "Зарплата сотрудникам",
-				})
+				// 1. Определяем период
+				start := settings.ProjectStartDate // дефолт
+				if st.StartDatePlan != nil {
+					start = *st.StartDatePlan // если задан старт этапа — берем его
+				}
 
-				overheadSum := c.FOTPlan * settings.OverheadRate
-				lines = append(lines, models.BudgetPlanLine{
-					StageNumber:   st.StageNumber,
-					StageName:     st.Name,
-					WorkKind:      c.WorkKind,
-					Name:          "Накладные. " + st.Name,
-					OperationDate: opDate,
-					DelayDays:     0,
-					PaymentDate:   opDate,
-					Expense:       overheadSum,
-					OperationType: "Накладные",
-				})
+				end := closeDate
+				if end.Before(start) {
+					end = start // защита от дурака
+				}
+
+				months := getMonthsBetween(start, end)
+				numMonths := len(months)
+
+				// 2. Делим суммы
+				fotPerMonth := c.FOTPlan / float64(numMonths)
+				overheadPerMonth := (c.FOTPlan * settings.OverheadRate) / float64(numMonths)
+
+				var allocatedFOT, allocatedOverhead float64
+
+				for i, m := range months {
+					curFOT := fotPerMonth
+					curOverhead := overheadPerMonth
+
+					// На последний месяц накидываем остаток, чтобы сошлось копейка в копейку
+					if i == numMonths-1 {
+						curFOT = c.FOTPlan - allocatedFOT
+						curOverhead = (c.FOTPlan * settings.OverheadRate) - allocatedOverhead
+					}
+
+					allocatedFOT += curFOT
+					allocatedOverhead += curOverhead
+
+					// Дата операции — последний день месяца
+					opDate := m.AddDate(0, 1, -1)
+					monthStr := m.Format("01.2006")
+
+					// Имя строки: "Зарплата за 10.2026 (1, ПИР)"
+					salaryName := fmt.Sprintf("Зарплата за %s (%s, %s)", monthStr, st.StageNumber, c.WorkKind)
+					overheadName := fmt.Sprintf("Накладные за %s (%s, %s)", monthStr, st.StageNumber, c.WorkKind)
+
+					// Строка ЗП
+					if curFOT > 0.01 {
+						lines = append(lines, models.BudgetPlanLine{
+							StageNumber:   st.StageNumber,
+							StageName:     st.Name,
+							WorkKind:      c.WorkKind,
+							Name:          salaryName,
+							OperationDate: opDate,
+							DelayDays:     0,
+							PaymentDate:   opDate,
+							Expense:       curFOT,
+							OperationType: "Зарплата сотрудникам",
+						})
+					}
+
+					// Строка Накладных
+					if curOverhead > 0.01 {
+						lines = append(lines, models.BudgetPlanLine{
+							StageNumber:   st.StageNumber,
+							StageName:     st.Name,
+							WorkKind:      c.WorkKind,
+							Name:          overheadName,
+							OperationDate: opDate,
+							DelayDays:     0,
+							PaymentDate:   opDate,
+							Expense:       curOverhead,
+							OperationType: "Накладные",
+						})
+					}
+				}
 			}
 
 			if c.EquipmentCost > 0 {
@@ -433,4 +509,338 @@ func (s *BudgetService) GetMissingPlanLines(ctx context.Context, contractID stri
 
 func (s *BudgetService) AppendSelectedFactLines(ctx context.Context, contractID string, planLineIDs []string) error {
 	return s.repo.AppendSelectedFactLines(ctx, contractID, planLineIDs)
+}
+
+// LoadActualSalary пересчитывает ЗП и Накладные на основе часов из Рапортов.
+func (s *BudgetService) LoadActualSalary(ctx context.Context, contractID string, months []string, confirmMonths []string) error {
+	if len(months) == 0 {
+		return nil
+	}
+
+	// 1. Данные для расчета
+	stages, planCosts, err := s.repo.GetStagesForPlan(ctx, contractID)
+	if err != nil {
+		return err
+	}
+	settings, _, _ := s.GetSettings(ctx, contractID)
+
+	rateMap := make(map[string]float64)
+	for _, c := range planCosts {
+		for _, st := range stages {
+			if st.GUID == c.StageGUID {
+				rateMap[st.StageNumber+"_"+c.WorkKind] = c.RatePerDay
+				break
+			}
+		}
+	}
+
+	confirmMap := make(map[string]bool)
+	for _, m := range confirmMonths {
+		confirmMap[m] = true
+	}
+
+	// 2. Обрабатываем каждый месяц
+	for _, monthStr := range months {
+		// А. Удаляем старые ЗП и Накладные за этот месяц
+		if err := s.repo.DeleteAutoFactLinesByMonth(ctx, contractID, monthStr); err != nil {
+			return err
+		}
+
+		// Б. Получаем рапорты за месяц
+		t, _ := time.Parse("2006-01", monthStr)
+		from := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.Local)
+		to := from.AddDate(0, 1, -1)
+
+		resp, err := s.reportsClient.FetchReports(ctx, clients.ReportsQuery{
+			From:  &from,
+			To:    &to,
+			PrjID: &contractID,
+			Limit: 5000,
+		})
+		if err != nil {
+			return fmt.Errorf("fetch reports for %s: %w", monthStr, err)
+		}
+
+		// В. Считаем часы
+		hoursMap := make(map[string]float64) // "Stage_Work" -> hours
+		for _, it := range resp.Items {
+			stageNum, wk := "", ""
+			if it.PrjStage != nil {
+				stageNum = *it.PrjStage
+			}
+			if it.WorkKind != nil {
+				wk = *it.WorkKind
+			}
+			if stageNum == "" || wk == "" {
+				continue
+			}
+
+			var start, end time.Time
+			if t, err := time.ParseInLocation("2006-01-02T15:04:05", it.StartTime, time.Local); err == nil {
+				start = t
+			} else if t, err := time.ParseInLocation("2006-01-02T15:04", it.StartTime, time.Local); err == nil {
+				start = t
+			}
+			if t, err := time.ParseInLocation("2006-01-02T15:04:05", it.EndTime, time.Local); err == nil {
+				end = t
+			} else if t, err := time.ParseInLocation("2006-01-02T15:04", it.EndTime, time.Local); err == nil {
+				end = t
+			}
+			if start.IsZero() || end.IsZero() || !end.After(start) {
+				continue
+			}
+
+			hoursMap[stageNum+"_"+wk] += end.Sub(start).Hours()
+		}
+
+		// Г. Создаем новые строки ЗП и Накладных
+		var totalSalary float64
+		shouldConfirm := confirmMap[monthStr]
+
+		opDate := to // Последний день месяца
+
+		for key, hours := range hoursMap {
+			rate := rateMap[key]
+			salary := (hours / 8.0) * rate
+			if salary <= 0 {
+				continue
+			}
+			totalSalary += salary
+
+			parts := strings.Split(key, "_")
+			stageNum, workKind := parts[0], parts[1]
+
+			// Ищем имя этапа
+			stageName := ""
+			for _, st := range stages {
+				if st.StageNumber == stageNum {
+					stageName = st.Name
+					break
+				}
+			}
+
+			// Формируем красивое название: "Зарплата за 10.2026 (1, ПИР)"
+			nameStr := fmt.Sprintf("Зарплата за %s (%s, %s)", t.Format("01.2006"), stageNum, workKind)
+
+			newLine := &models.BudgetFactLine{
+				ContractID:    contractID,
+				StageNumber:   stageNum,
+				StageName:     stageName,
+				WorkKind:      workKind,
+				Name:          nameStr,
+				OperationDate: opDate,
+				PaymentDate:   opDate,
+				OperationType: "Зарплата сотрудникам",
+				FactIncome:    0,
+				FactExpense:   salary,
+				IsConfirmed:   shouldConfirm,
+			}
+
+			if err := s.repo.InsertFactLine(ctx, newLine); err != nil {
+				return fmt.Errorf("ошибка вставки ЗП: %w", err)
+			}
+		}
+
+		// Д. Создаем Накладные (по этапам, пропорционально ЗП)
+		for key, hours := range hoursMap {
+			rate := rateMap[key]
+			salary := (hours / 8.0) * rate
+			if salary <= 0 {
+				continue
+			}
+
+			parts := strings.Split(key, "_")
+			stageNum, workKind := parts[0], parts[1]
+
+			stageName := ""
+			for _, st := range stages {
+				if st.StageNumber == stageNum {
+					stageName = st.Name
+					break
+				}
+			}
+
+			overheadSum := salary * settings.OverheadRate
+
+			newLine := &models.BudgetFactLine{
+				ContractID:    contractID,
+				StageNumber:   stageNum,
+				StageName:     stageName,
+				WorkKind:      workKind,
+				Name:          fmt.Sprintf("Накладные за %s (%s, %s)", t.Format("01.2006"), stageNum, workKind),
+				OperationDate: opDate,
+				PaymentDate:   opDate,
+				OperationType: "Накладные",
+				FactIncome:    0,
+				FactExpense:   overheadSum,
+				IsConfirmed:   shouldConfirm,
+			}
+			_ = s.repo.InsertFactLine(ctx, newLine)
+		}
+	}
+
+	return nil
+}
+
+// Хелпер для получения StageNumber по GUID
+func getStageNumByGUID(stages []models.Stage, guid string) (string, bool) {
+	for _, s := range stages {
+		if s.GUID == guid {
+			return s.StageNumber, true
+		}
+	}
+	return "", false
+}
+
+// SalaryRowPreview — конкретная строка (Этап + Вид работ), которая будет создана
+type SalaryRowPreview struct {
+	StageNumber string  `json:"stage_number"`
+	StageName   string  `json:"stage_name"`
+	WorkKind    string  `json:"work_kind"`
+	Hours       float64 `json:"hours"`
+	Days        float64 `json:"days"`
+	Rate        float64 `json:"rate"`
+	Salary      float64 `json:"salary"`
+}
+
+// SalaryMonthPreview — месяц с вложенным списком строк
+type SalaryMonthPreview struct {
+	Month       string             `json:"month"`       // "2026-10"
+	MonthLabel  string             `json:"month_label"` // "Октябрь 2026"
+	TotalSalary float64            `json:"total_salary"`
+	Rows        []SalaryRowPreview `json:"rows"`
+}
+
+func (s *BudgetService) PreviewSalary(ctx context.Context, contractID string) ([]SalaryMonthPreview, error) {
+	// 1. Получаем план для ставок и имен этапов
+	stages, planCosts, err := s.repo.GetStagesForPlan(ctx, contractID)
+	if err != nil {
+		return nil, err
+	}
+
+	stageNames := make(map[string]string)
+	for _, st := range stages {
+		stageNames[st.StageNumber] = st.Name
+	}
+
+	rateMap := make(map[string]float64)
+	for _, c := range planCosts {
+		for _, st := range stages {
+			if st.GUID == c.StageGUID {
+				rateMap[st.StageNumber+"_"+c.WorkKind] = c.RatePerDay
+				break
+			}
+		}
+	}
+
+	// 2. Идем в Рапорты
+	now := time.Now()
+	from := now.AddDate(-1, 0, 0)
+	to := now.AddDate(0, 0, -1)
+
+	resp, err := s.reportsClient.FetchReports(ctx, clients.ReportsQuery{
+		From:  &from,
+		To:    &to,
+		PrjID: &contractID,
+		Limit: 5000,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reports API error: %w", err)
+	}
+
+	// 3. Группируем часы по месяцам, а внутри месяца — по этапам и работам
+	// map[month]map["Stage_Work"]hours
+	monthlyHours := make(map[string]map[string]float64)
+
+	for _, it := range resp.Items {
+		stageNum, wk := "", ""
+		if it.PrjStage != nil {
+			stageNum = *it.PrjStage
+		}
+		if it.WorkKind != nil {
+			wk = *it.WorkKind
+		}
+		if stageNum == "" || wk == "" {
+			continue
+		}
+
+		var start, end time.Time
+		if t, err := time.ParseInLocation("2006-01-02T15:04:05", it.StartTime, time.Local); err == nil {
+			start = t
+		} else if t, err := time.ParseInLocation("2006-01-02T15:04", it.StartTime, time.Local); err == nil {
+			start = t
+		}
+
+		if t, err := time.ParseInLocation("2006-01-02T15:04:05", it.EndTime, time.Local); err == nil {
+			end = t
+		} else if t, err := time.ParseInLocation("2006-01-02T15:04", it.EndTime, time.Local); err == nil {
+			end = t
+		}
+
+		if start.IsZero() || end.IsZero() || !end.After(start) {
+			continue
+		}
+
+		hours := end.Sub(start).Hours()
+		monthStr := start.Format("2006-01")
+		key := stageNum + "_" + wk
+
+		if monthlyHours[monthStr] == nil {
+			monthlyHours[monthStr] = make(map[string]float64)
+		}
+		monthlyHours[monthStr][key] += hours
+	}
+
+	// 4. Формируем ответ
+	var result []SalaryMonthPreview
+	ruMonths := map[time.Month]string{1: "Январь", 2: "Февраль", 3: "Март", 4: "Апрель", 5: "Май", 6: "Июнь", 7: "Июль", 8: "Август", 9: "Сентябрь", 10: "Октябрь", 11: "Ноябрь", 12: "Декабрь"}
+
+	for m, keys := range monthlyHours {
+		t, _ := time.Parse("2006-01", m)
+		monthData := SalaryMonthPreview{
+			Month:      m,
+			MonthLabel: fmt.Sprintf("%s %d", ruMonths[t.Month()], t.Year()),
+		}
+
+		var monthTotal float64
+		for key, hours := range keys {
+			rate := rateMap[key]
+			salary := (hours / 8.0) * rate
+			if salary <= 0 {
+				continue
+			} // Пропускаем, если нет ставки
+
+			parts := strings.Split(key, "_")
+			stageNum, workKind := parts[0], parts[1]
+
+			row := SalaryRowPreview{
+				StageNumber: stageNum,
+				StageName:   stageNames[stageNum],
+				WorkKind:    workKind,
+				Hours:       hours,
+				Days:        hours / 8.0,
+				Rate:        rate,
+				Salary:      salary,
+			}
+			monthData.Rows = append(monthData.Rows, row)
+			monthTotal += salary
+		}
+
+		if len(monthData.Rows) > 0 {
+			// Сортируем строки по номеру этапа
+			sort.Slice(monthData.Rows, func(i, j int) bool {
+				return monthData.Rows[i].StageNumber < monthData.Rows[j].StageNumber
+			})
+
+			monthData.TotalSalary = monthTotal
+			result = append(result, monthData)
+		}
+	}
+
+	// Сортируем месяцы (сначала новые)
+	sort.Slice(result, func(i, j int) bool {
+		return result[i].Month > result[j].Month
+	})
+
+	return result, nil
 }

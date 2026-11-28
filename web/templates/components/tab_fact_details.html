@@ -5,8 +5,9 @@
     <!-- Кнопки (справа, одинакового размера) -->
     <div class="actions" style="display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 15px;">
         {{ if .FactLines }}
-            <form method="post" action="/contracts/{{ .Contract.ID }}/budget/fact/auto-confirm" style="display:inline; margin:0;" onsubmit="return confirm('Квитировать ЗП и Накладные за текущий и прошлые месяцы?');">
-                <button type="submit" class="btn btn-success-custom" style="height: 36px; padding: 0 16px; display: inline-flex; align-items: center;">🔄 Загрузить ЗП</button>
+            <form method="post" action="/contracts/{{ .Contract.ID }}/budget/fact/auto-confirm" id="salary-form" style="display:inline; margin:0;">
+                <input type="hidden" name="override_confirmed" id="override-confirmed-input" value="0">
+                <button type="button" class="btn btn-success-custom" style="height: 36px; padding: 0 16px; display: inline-flex; align-items: center;" onclick="openSalaryModal()">🔄 Загрузить ЗП</button>
             </form>
         {{ end }}
         
@@ -210,5 +211,24 @@
     </div>
 {{ end }}
 
+    <div class="modal-backdrop" id="salary-modal" style="display: none;">
+        <div class="modal" style="max-width: 700px; width: 90%;">
+            <header class="modal-header">
+                <h3>Загрузка ЗП из Рапортов</h3>
+                <button type="button" class="modal-close" onclick="document.getElementById('salary-modal').style.display='none'">×</button>
+            </header>
+            <div class="modal-body" id="salary-modal-body">
+                <p class="muted">Загрузка данных...</p>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn" onclick="document.getElementById('salary-modal').style.display='none'">Отмена</button>
+                <button type="button" class="btn btn-primary" id="btn-salary-save" disabled>Применить</button>
+            </div>
+        </div>
+    </div>
+
 </div>
+
+<script src="/static/budget-salary.js"></script>
+
 {{ end }}

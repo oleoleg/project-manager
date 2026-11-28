@@ -1,0 +1,110 @@
+{{ define "admin_server_settings.html" }}
+{{ template "layout_header" . }}
+<div class="page-header">
+  <h2>Настройки сервера</h2>
+</div>
+
+{{ if .Flash }}<div class="flash">{{ .Flash }}</div>{{ end }}
+{{ if .Error }}<div class="error">{{ .Error }}</div>{{ end }}
+
+<div class="collapsible">
+  <div class="collapsible-header"><h3>Приложение</h3></div>
+  <div class="collapsible-body">
+    <table class="data-table">
+      <tbody>
+        <tr><th style="width:220px">APP_ENV</th><td>{{ .S.AppEnv }}</td></tr>
+        <tr><th>HTTP_PORT</th><td>{{ .S.HTTPPort }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="collapsible">
+  <div class="collapsible-header"><h3>PostgreSQL (только чтение)</h3></div>
+  <div class="collapsible-body">
+    <table class="data-table">
+      <tbody>
+        <tr><th style="width:220px">DB_HOST</th><td>{{ .S.DBHost }}</td></tr>
+        <tr><th>DB_PORT</th><td>{{ .S.DBPort }}</td></tr>
+        <tr><th>DB_USER</th><td>{{ .S.DBUser }}</td></tr>
+        <tr><th>DB_PASSWORD</th><td>{{ .S.DBPassword }}</td></tr>
+        <tr><th>DB_NAME</th><td>{{ .S.DBName }}</td></tr>
+        <tr><th>DB_SSLMODE</th><td>{{ .S.DBSSLMode }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="collapsible">
+  <div class="collapsible-header"><h3>Сессии</h3></div>
+  <div class="collapsible-body">
+    <table class="data-table">
+      <tbody>
+        <tr><th style="width:220px">SESSION_SECRET</th>
+            <td><code class="server-path">{{ .S.SessionSecret }}</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="collapsible">
+  <div class="collapsible-header"><h3>Рапорты сотрудников</h3></div>
+  <div class="collapsible-body">
+    <form method="post" action="/admin/server-settings/reports-url" class="form">
+      <label for="reports_api_url">REPORTS_API_URL
+        <span class="hint">Адрес API сервера рапортов. Применяется без перезапуска службы.</span>
+      </label>
+      <input type="text" id="reports_api_url" name="reports_api_url"
+             value="{{ .S.ReportsAPIURL }}">
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="collapsible">
+  <div class="collapsible-header"><h3>Логи приложения</h3></div>
+  <div class="collapsible-body">
+    <p style="margin-bottom: 12px; font-size: 14px;">
+      Файл: <code class="server-path">logs/project-manager.log</code>
+    </p>
+    
+    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+      <a href="/admin/server-settings/log" target="_blank" class="btn btn-primary">Открыть в браузере</a>
+      <a href="/admin/server-settings/log/download" class="btn btn-ghost-dark">Скачать файл</a>
+      
+      <form method="post" action="/admin/server-settings/log/clear" style="margin-left: auto;" onsubmit="return confirm('Очистить лог? Это действие необратимо.');">
+        <button type="submit" class="btn btn-danger">Очистить сейчас</button>
+      </form>
+    </div>
+
+    <form method="post" action="/admin/server-settings/log/settings" class="form" style="margin-top: 20px; border-top: 1px solid var(--border-soft); padding-top: 20px;">
+        <h4 style="margin-bottom: 10px; font-size: 14px; color: var(--text-mid);">Автоматическая очистка</h4>
+        
+        <!-- Общая строка для чекбокса и поля -->
+        <div style="display: flex; align-items: center; gap: 24px; margin-bottom: 16px;">
+            
+            <!-- Чекбокс. display: flex и flex-direction: row перебивают глобальный стиль .form label -->
+            <label class="inline-checkbox" style="display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer; margin: 0;">
+            <input type="checkbox" name="auto_clean_enabled" {{ if .LogSettings.AutoCleanEnabled }}checked{{ end }}>
+            Включить автоочистку
+            </label>
+            
+            <!-- Поле ввода -->
+            <label style="display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; white-space: nowrap;">
+            Хранить логи (дней):
+            <input type="number" id="retention_days" name="retention_days" min="1" value="{{ .LogSettings.RetentionDays }}" style="width: 80px; padding: 4px 8px;">
+            </label>
+            
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Сохранить настройки</button>
+        </div>
+        </form>
+  </div>
+</div>
+
+{{ template "layout_footer" . }}
+{{ end }}

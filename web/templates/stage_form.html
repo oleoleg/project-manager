@@ -107,6 +107,11 @@
         <textarea name="end_conditions" rows="2">{{ $s.EndConditions }}</textarea>
     </label>
 
+     <label>
+        Дата старта (план)
+        <input type="date" name="start_date_plan" value="{{ if $s.StartDatePlan }}{{ $s.StartDatePlan.Format "2006-01-02" }}{{ end }}">
+    </label>   
+
     <label>
         Дата закрытия (план)
         <input type="date" name="close_date_plan" value="{{ if $s.CloseDatePlan }}{{ $s.CloseDatePlan.Format "2006-01-02" }}{{ end }}">

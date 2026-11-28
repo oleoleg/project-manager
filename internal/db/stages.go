@@ -25,7 +25,7 @@ func NewStageRepo(pool *pgxpool.Pool) *StageRepo {
 const stageColumns = `
 	guid, contract_id, row_order, stage_number, name, cost, closed_by_acts, closed_by_acts_manual,
 	vat_percent, advance_percent, start_conditions, end_conditions,
-	close_date_plan, responsible_person, status_code, work_kind, note,
+	start_date_plan, close_date_plan, responsible_person, status_code, work_kind, note,
 	created_at, updated_at
 `
 
@@ -34,7 +34,8 @@ func scanStage(row pgx.Row, s *models.Stage) error {
 		&s.GUID, &s.ContractID, &s.RowOrder, &s.StageNumber, &s.Name, &s.Cost, &s.ClosedByActs,
 		&s.ClosedByActsManual,
 		&s.VATPercent, &s.AdvancePercent, &s.StartConditions, &s.EndConditions,
-		&s.CloseDatePlan, &s.ResponsiblePerson, &s.StatusCode, &s.WorkKind, &s.Note,
+		&s.StartDatePlan, &s.CloseDatePlan,
+		&s.ResponsiblePerson, &s.StatusCode, &s.WorkKind, &s.Note,
 		&s.CreatedAt, &s.UpdatedAt,
 	)
 }
@@ -79,13 +80,13 @@ func (r *StageRepo) Create(ctx context.Context, s *models.Stage) error {
 		INSERT INTO stages (
 			contract_id, row_order, stage_number, name, cost, closed_by_acts,
 			vat_percent, advance_percent, start_conditions, end_conditions,
-			close_date_plan, responsible_person, status_code, work_kind, note
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+			start_date_plan, close_date_plan, responsible_person, status_code, work_kind, note
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
 		RETURNING guid, created_at, updated_at
 	`,
 		s.ContractID, s.RowOrder, s.StageNumber, s.Name, s.Cost, s.ClosedByActs,
 		s.VATPercent, s.AdvancePercent, s.StartConditions, s.EndConditions,
-		s.CloseDatePlan, s.ResponsiblePerson, s.StatusCode, s.WorkKind, s.Note,
+		s.StartDatePlan, s.CloseDatePlan, s.ResponsiblePerson, s.StatusCode, s.WorkKind, s.Note,
 	).Scan(&s.GUID, &s.CreatedAt, &s.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("create stage: %w", err)
@@ -105,11 +106,12 @@ func (r *StageRepo) Update(ctx context.Context, s *models.Stage) error {
 			advance_percent = $8,
 			start_conditions = $9,
 			end_conditions = $10,
-			close_date_plan = $11,
-			responsible_person = $12,
-			status_code = $13,
-			work_kind = $14,
-			note = $15,
+			start_date_plan = $11,
+			close_date_plan = $12,
+			responsible_person = $13,
+			status_code = $14,
+			work_kind = $15,
+			note = $16,
 			updated_at = NOW()
 		WHERE guid = $1
 	`,
@@ -123,6 +125,7 @@ func (r *StageRepo) Update(ctx context.Context, s *models.Stage) error {
 		s.AdvancePercent,
 		s.StartConditions,
 		s.EndConditions,
+		s.StartDatePlan,
 		s.CloseDatePlan,
 		s.ResponsiblePerson,
 		s.StatusCode,

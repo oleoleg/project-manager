@@ -16,16 +16,16 @@
 {{ end }}
 
 <form method="get" action="/reports" class="filter-form">
-    <input list="contracts-list" name="contract_id" placeholder="Введите или выберите договор..."
+    <input list="contracts-list" name="contract_id" placeholder="Договор"
            value="{{ deref .Filter.PrjID }}"
-           style="min-width: 250px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; background: var(--surface); color: var(--text);">
+           style="width: 120px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; background: var(--surface); color: var(--text);">
     <datalist id="contracts-list">
         {{ range .Contracts }}
             <option value="{{ .ID }}">{{ .ID }} — {{ .ContractNumber }}</option>
         {{ end }}
     </datalist>
 
-    <select name="employee_id" style="min-width: 200px;">
+    <select name="employee_id" style="min-width: 160px;">
         <option value="">— все сотрудники —</option>
         {{ range .Employees }}
             <option value="{{ .ID }}" {{ if and $.Filter.UserID (eq (derefInt $.Filter.UserID) .ID) }}selected{{ end }}>
@@ -34,7 +34,7 @@
         {{ end }}
     </select>
 
-    <select name="department_id" style="min-width: 200px;">
+    <select name="department_id" style="width: 180px;">
         <option value="">— все отделы —</option>
         {{ range .Departments }}
             <option value="{{ .ID }}" {{ if and $.Filter.DepartmentID (eq (deref $.Filter.DepartmentID) (printf "%d" .ID)) }}selected{{ end }}>
@@ -43,7 +43,7 @@
         {{ end }}
     </select>
     
-    <select name="work_type" style="min-width: 180px;">
+    <select name="work_type" style="min-width: 200px;">
         <option value="">— все места —</option>
         {{ range .WorkTypes }}
             <option value="{{ .ID }}" {{ if and $.Filter.WorkType (eq (derefInt32 $.Filter.WorkType) .ID) }}selected{{ end }}>

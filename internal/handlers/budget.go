@@ -628,18 +628,30 @@ func (h *BudgetHandler) FactSaveForm(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget/fact?flash=Изменения+сохранены", http.StatusSeeOther)
 }
 
-// FactAutoConfirmAutoRows квитирует ЗП и Накладные, если месяц наступил
+// FactAutoConfirmAutoRows квитирует ЗП и Накладные
 func (h *BudgetHandler) FactAutoConfirmAutoRows(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 
-	// Просто вызываем метод репозитория (создадим его на следующем шаге)
-	if err := h.svc.AutoConfirmSalaryAndOverhead(r.Context(), contractID); err != nil {
-		log.Printf("auto confirm: %v", err)
-		http.Error(w, "Ошибка автоквитирования: "+err.Error(), http.StatusInternalServerError)
+	var payload struct {
+		Months        []string `json:"months"`
+		ConfirmMonths []string `json:"confirm_months"` // Месяцы, которые надо квитировать
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, "Bad request", http.StatusBadRequest)
 		return
 	}
 
-	http.Redirect(w, r, "/contracts/"+contractID+"/budget/fact?flash=ЗП+и+Накладные+успешно+квитированы", http.StatusSeeOther)
+	err := h.svc.LoadActualSalary(r.Context(), contractID, payload.Months, payload.ConfirmMonths)
+	if err != nil {
+		log.Printf("load actual salary: %v", err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"success": true})
 }
 
 // parseCostsFromBudgetForm собирает затраты из формы создания новой версии
@@ -1490,4 +1502,18 @@ func (h *BudgetHandler) FactGetTimelineChart(w http.ResponseWriter, r *http.Requ
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(res)
+}
+
+func (h *BudgetHandler) FactAutoConfirmPreview(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+	previews, err := h.svc.PreviewSalary(r.Context(), contractID)
+	if err != nil {
+		log.Printf("preview salary: %v", err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadGateway)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Ошибка связи с сервером Рапортов: " + err.Error()})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(previews)
 }

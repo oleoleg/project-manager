@@ -360,6 +360,7 @@ func parseStageForm(r *http.Request) (*models.Stage, error) {
 		AdvancePercent:     adv,
 		StartConditions:    strings.TrimSpace(r.FormValue("start_conditions")),
 		EndConditions:      strings.TrimSpace(r.FormValue("end_conditions")),
+		StartDatePlan:      services.ParseDate(r.FormValue("start_date_plan")),
 		CloseDatePlan:      services.ParseDate(r.FormValue("close_date_plan")),
 		ResponsiblePerson:  strings.TrimSpace(r.FormValue("responsible_person")),
 		StatusCode:         statusCode,

@@ -244,7 +244,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	// 5. Репозитории
 	// =====================================================
 	userRepo := db.NewUserRepo(pool)
-	//settingsRepo := db.NewSettingsRepo(pool)
+	settingsRepo := db.NewSettingsRepo(pool)
 	counterpartyRepo := db.NewCounterpartyRepo(pool)
 	contractRepo := db.NewContractRepo(pool)
 	stageRepo := db.NewStageRepo(pool)
@@ -264,11 +264,25 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	stageSvc := services.NewStageService(stageRepo)
 	stageCostSvc := services.NewStageCostService(stageCostRepo)
 	actSvc := services.NewActService(actRepo, stageRepo)
-	budgetSvc := services.NewBudgetService(budgetRepo)
-	reportsClient := clients.NewReportsClient(cfg.ReportsAPIURL)
+	serverSettingsSvc := services.NewServerSettingsService(ctx, settingsRepo, cfg, baseDir)
+	reportsClient := clients.NewReportsClient(serverSettingsSvc.ReportsAPIURL)
 	reportsSvc := services.NewReportsService(reportsClient)
+	budgetSvc := services.NewBudgetService(budgetRepo, reportsClient)
 	docxTemplatesDir := filepath.Join(baseDir, "templates_docx")
 	docSvc := services.NewDocumentService(docRepo, contractRepo, counterpartyRepo, docxTemplatesDir)
+
+	go func() {
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				serverSettingsSvc.CheckAndCleanLog(ctx)
+			case <-stopCh:
+				return
+			}
+		}
+	}()
 
 	// =====================================================
 	// 7. Хендлеры
@@ -284,6 +298,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	budgetH := handlers.NewBudgetHandler(budgetSvc, contractSvc, stageSvc, stageCostSvc, counterpartySvc, tmpl)
 	reportsH := handlers.NewReportsHandler(reportsSvc, contractSvc, tmpl)
 	docH := handlers.NewDocumentHandler(docSvc, contractSvc, counterpartySvc, tmpl)
+	serverSettingsH := handlers.NewServerSettingsHandler(serverSettingsSvc, baseDir, tmpl)
 
 	// =====================================================
 	// 8. Роутер
@@ -425,6 +440,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Post("/contracts/{id}/budget/fact/append", budgetH.FactAppendFromPlan)
 			r.Post("/contracts/{id}/budget/fact/append-preview", budgetH.FactAppendPreview)
 			r.Post("/contracts/{id}/budget/fact/append-selected", budgetH.FactAppendSelected)
+			r.Get("/contracts/{id}/budget/fact/salary-preview", budgetH.FactAutoConfirmPreview)
 
 			r.Get("/contracts/{id}/documents/new", docH.New)
 			r.Post("/contracts/{id}/documents", docH.CreateDocument)
@@ -468,6 +484,12 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Post("/admin/users/{id}/toggle", adminUserH.ToggleActive)
 			r.Post("/counterparties/{id}/delete", counterpartyH.Delete)
 			r.Post("/contracts/{id}/delete", contractH.Delete)
+			r.Get("/admin/server-settings", serverSettingsH.Index)
+			r.Post("/admin/server-settings/reports-url", serverSettingsH.SaveReportsURL)
+			r.Get("/admin/server-settings/log", serverSettingsH.ViewLog)
+			r.Get("/admin/server-settings/log/download", serverSettingsH.DownloadLog)
+			r.Post("/admin/server-settings/log/clear", serverSettingsH.ClearLog)
+			r.Post("/admin/server-settings/log/settings", serverSettingsH.SaveLogSettings)
 		})
 	})
 

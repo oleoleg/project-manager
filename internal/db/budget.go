@@ -246,11 +246,11 @@ func (r *BudgetRepo) RestoreFromSnapshot(ctx context.Context, contractID string,
 				cost = EXCLUDED.cost, closed_by_acts = EXCLUDED.closed_by_acts, closed_by_acts_manual = EXCLUDED.closed_by_acts_manual,
 				vat_percent = EXCLUDED.vat_percent, advance_percent = EXCLUDED.advance_percent,
 				start_conditions = EXCLUDED.start_conditions, end_conditions = EXCLUDED.end_conditions,
-				close_date_plan = EXCLUDED.close_date_plan, responsible_person = EXCLUDED.responsible_person,
+				start_date_plan = EXCLUDED.start_date_plan, close_date_plan = EXCLUDED.close_date_plan, responsible_person = EXCLUDED.responsible_person,
 				status_code = EXCLUDED.status_code, work_kind = EXCLUDED.work_kind, note = EXCLUDED.note
 		`, s.GUID, contractID, s.RowOrder, s.StageNumber, s.Name, s.Cost, s.ClosedByActs, s.ClosedByActsManual,
 			s.VATPercent, s.AdvancePercent, s.StartConditions, s.EndConditions,
-			s.CloseDatePlan, s.ResponsiblePerson, s.StatusCode, s.WorkKind, s.Note)
+			s.StartDatePlan, s.CloseDatePlan, s.ResponsiblePerson, s.StatusCode, s.WorkKind, s.Note)
 		if err != nil {
 			return err
 		}
@@ -749,6 +749,53 @@ func (r *BudgetRepo) UpdateFactLine(ctx context.Context, id string, factIncome, 
 func (r *BudgetRepo) DeleteFact(ctx context.Context, contractID string) error {
 	_, err := r.pool.Exec(ctx, `DELETE FROM budget_fact_lines WHERE contract_id = $1`, contractID)
 	return err
+}
+
+// Метод добавления строки факта
+// Используется для авто-генерации ЗП, Накладных и других операций.
+func (r *BudgetRepo) InsertFactLine(ctx context.Context, l *models.BudgetFactLine) error {
+	// Явно приводим к any для корректной работы с NULL
+	var planLineID any = nil
+	if l.PlanLineID != nil {
+		planLineID = *l.PlanLineID
+	}
+
+	_, err := r.pool.Exec(ctx, `
+        INSERT INTO budget_fact_lines (
+            contract_id, plan_line_id, stage_number, stage_name, work_kind, name, 
+            operation_date, delay_days, payment_date, operation_type, 
+            fact_income, fact_expense, is_confirmed, is_manual_edit
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    `,
+		l.ContractID, planLineID, l.StageNumber, l.StageName, l.WorkKind, l.Name,
+		l.OperationDate, l.DelayDays, l.PaymentDate, l.OperationType,
+		l.FactIncome, l.FactExpense, l.IsConfirmed, false, // is_manual_edit = false
+	)
+	if err != nil {
+		return fmt.Errorf("insert fact line: %w", err)
+	}
+	return nil
+}
+
+// DeleteAutoFactLinesByMonth удаляет ЗП и Накладные за конкретный месяц (формат "2026-10")
+func (r *BudgetRepo) DeleteAutoFactLinesByMonth(ctx context.Context, contractID string, monthStr string) error {
+	// Находим первый и последний день месяца
+	t, _ := time.Parse("2006-01", monthStr)
+	start := t
+	end := t.AddDate(0, 1, -1)
+
+	_, err := r.pool.Exec(ctx, `
+        DELETE FROM budget_fact_lines 
+        WHERE contract_id = $1 
+          AND operation_type IN ('Зарплата сотрудникам', 'Накладные')
+          AND operation_date >= $2 
+          AND operation_date <= $3
+    `, contractID, start, end)
+
+	if err != nil {
+		return fmt.Errorf("delete auto fact lines for %s: %w", monthStr, err)
+	}
+	return nil
 }
 
 // GetFactTotal возвращает общую сумму затрат (расходов) по факту.

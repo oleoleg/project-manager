@@ -38,9 +38,10 @@ func TestMain(m *testing.M) {
 }
 
 func TestBudgetService_GeneratePlan(t *testing.T) {
+
 	ctx := context.Background()
 	budgetRepo := db.NewBudgetRepo(testPool)
-	budgetSvc := services.NewBudgetService(budgetRepo)
+	budgetSvc := services.NewBudgetService(budgetRepo, nil)
 	stageRepo := db.NewStageRepo(testPool)
 	costRepo := db.NewStageCostRepo(testPool)
 
@@ -60,6 +61,7 @@ func TestBudgetService_GeneratePlan(t *testing.T) {
 	}
 
 	// 2. Создаем этап
+	startDate := time.Now()
 	closeDate := time.Now().AddDate(0, 1, 0) // Закрытие через месяц
 	stage := &models.Stage{
 		ContractID:     contractID,
@@ -70,6 +72,7 @@ func TestBudgetService_GeneratePlan(t *testing.T) {
 		VATPercent:     20,
 		StatusCode:     1,
 		WorkKind:       "ПИР", // Простой этап (не комплексный)
+		StartDatePlan:  &startDate,
 		CloseDatePlan:  &closeDate,
 	}
 	err := stageRepo.Create(ctx, stage)

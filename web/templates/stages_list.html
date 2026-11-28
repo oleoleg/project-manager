@@ -153,6 +153,11 @@
                 {{ if $.ShowDetails }}
                     <td>
                         <div class="stage-note" style="margin-bottom: 4px;">
+                            <span class="muted">Старт работ (план):</span> 
+                            {{ if .StartDatePlan }}{{ .StartDatePlan.Format "02.01.2006" }}{{ else }}—{{ end }}
+                        </div>
+
+                        <div class="stage-note" style="margin-bottom: 4px;">
                             <span class="muted">Закрытие (план):</span> 
                             {{ if .CloseDatePlan }}{{ .CloseDatePlan.Format "02.01.2006" }}{{ else }}—{{ end }}
                         </div>

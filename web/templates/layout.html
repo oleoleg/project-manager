@@ -35,6 +35,7 @@
                     <a href="/settings">Профиль</a>
                     {{ if eq .User.RoleCode "admin" }}
                         <a href="/admin/users">Пользователи</a>
+                        <a href="/admin/server-settings">Настройки сервера</a>
                      {{ end }}
                     <div class="menu-divider"></div>
                     <form method="post" action="/logout" class="inline">

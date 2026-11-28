@@ -1,0 +1,1 @@
+ALTER TABLE stages ADD COLUMN start_date_plan DATE;
