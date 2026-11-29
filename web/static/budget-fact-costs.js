@@ -4,9 +4,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const table = document.querySelector('#tab-costs .costs-table');
     if (!table) return;
 
-    const getNum = (text) => {
-        if (!text) return 0;
-        // Убираем все кроме цифр, запятых и точек. Запятую меняем на точку.
+    const getNum = (el) => {
+        if (!el) return 0; 
+        const clone = el.cloneNode(true);
+        clone.querySelectorAll('.plan-hint').forEach(p => p.remove());
+        const text = clone.textContent;
         let s = text.replace(/[^\d.-]/g, '').replace(',', '.');
         return parseFloat(s) || 0;
     };
@@ -18,16 +20,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 1. Собираем суммы по строкам затрат (td.ft-*)
     table.querySelectorAll('tbody tr.cost-row').forEach(row => {
-        totals.sale += getNum(row.querySelector('.ft-sale')?.textContent);
-        totals.fot += getNum(row.querySelector('.ft-fot')?.textContent);
-        totals.days += getNum(row.querySelector('.ft-days')?.textContent);
-        totals.travel += getNum(row.querySelector('.ft-travel')?.textContent);
-        totals.eqSale += getNum(row.querySelector('.ft-eq-sale')?.textContent);
-        totals.eqCost += getNum(row.querySelector('.ft-eq-cost')?.textContent);
-        totals.sub += getNum(row.querySelector('.ft-sub')?.textContent);
-        totals.comm += getNum(row.querySelector('.ft-comm')?.textContent);
-        totals.over += getNum(row.querySelector('.ft-over')?.textContent);
-        totals.other += getNum(row.querySelector('.ft-other')?.textContent);
+        totals.sale += getNum(row.querySelector('.ft-sale'));
+        totals.fot += getNum(row.querySelector('.ft-fot'));
+        totals.days += getNum(row.querySelector('.ft-days'));
+        totals.travel += getNum(row.querySelector('.ft-travel'));
+        totals.eqSale += getNum(row.querySelector('.ft-eq-sale'));
+        totals.eqCost += getNum(row.querySelector('.ft-eq-cost'));
+        totals.sub += getNum(row.querySelector('.ft-sub'));
+        totals.comm += getNum(row.querySelector('.ft-comm'));
+        totals.over += getNum(row.querySelector('.ft-over'));
+        totals.other += getNum(row.querySelector('.ft-other'));
     });
 
     // 2. Отдельно собираем платежи из заголовков этапов (tr.stage-header-row)
@@ -36,7 +38,9 @@ document.addEventListener('DOMContentLoaded', function() {
         if (paymentsText) {
             const match = paymentsText.match(/Платежи по договору:\s*([\d\s]+)/);
             if (match) {
-                totals.payments += getNum(match[1]);
+                // Очищаем строку от пробелов и нечисловых символов
+                let val = match[1].replace(/[^\d.-]/g, '').replace(',', '.');
+                totals.payments += parseFloat(val) || 0;
             }
         }
     });

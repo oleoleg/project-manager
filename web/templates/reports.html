@@ -37,7 +37,8 @@
     <select name="department_id" style="width: 180px;">
         <option value="">— все отделы —</option>
         {{ range .Departments }}
-            <option value="{{ .ID }}" {{ if and $.Filter.DepartmentID (eq (deref $.Filter.DepartmentID) (printf "%d" .ID)) }}selected{{ end }}>
+            <option value="{{ .ID }}" 
+                {{ if and $.Filter.DepartmentID (eq (derefInt $.Filter.DepartmentID) .ID) }}selected{{ end }}>
                 {{ .Name }}
             </option>
         {{ end }}
@@ -46,12 +47,15 @@
     <select name="work_type" style="min-width: 200px;">
         <option value="">— все места —</option>
         {{ range .WorkTypes }}
-            <option value="{{ .ID }}" {{ if and $.Filter.WorkType (eq (derefInt32 $.Filter.WorkType) .ID) }}selected{{ end }}>
+            <option value="{{ .ID }}" 
+                {{ if and $.Filter.WorkType (eq (derefInt $.Filter.WorkType) .ID) }}selected{{ end }}>
                 {{ .Name }}
             </option>
         {{ end }}
     </select>
 
+    <input type="text" name="work_kind" placeholder="Вид работ" value="{{ deref .Filter.WorkKind }}" style="width: 120px;">
+    
     <input type="text" name="stage" placeholder="Этап" value="{{ deref .Filter.PrjStage }}" style="width: 100px;">
 
     <input type="date" name="from" value="{{ if .Filter.From }}{{ .Filter.From.Format "2006-01-02" }}{{ end }}" title="С даты">

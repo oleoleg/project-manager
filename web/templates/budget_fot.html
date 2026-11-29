@@ -1,0 +1,151 @@
+{{ define "budget_fot.html" }}
+{{ template "layout_header" . }}
+{{ $c := .Contract }}
+
+<div class="page-header">
+    <div class="contract-title">
+        <h2>
+            ФОТ по договору 
+            {{ if $c.ContractNumber }}
+                № {{ $c.ContractNumber }} от {{ if $c.ContractDate }}{{ $c.ContractDate.Format "02.01.2006" }}{{ else }}—{{ end }}
+            {{ else }}
+                № не присвоен
+            {{ end }}
+            <span class="contract-id">ID: {{ $c.ID }}</span>
+        </h2>
+        <p class="contract-subtitle">
+            {{ if $c.WorkName }}{{ $c.WorkName }}{{ else }}<span class="muted">наименование не указано</span>{{ end }}
+            {{ if .Counterparty }}
+                &nbsp;·&nbsp;
+                <a href="/counterparties/{{ .Counterparty.ID }}">{{ .Counterparty.Name }}</a>
+            {{ end }}
+        </p>
+        <div class="breadcrumb" style="margin-bottom: 16px;">
+            <a href="/contracts/{{ $c.ID }}">Договор {{ $c.ID }}</a> 
+            &rarr; <a href="/contracts/{{ $c.ID }}/stages">Этапы</a> 
+            &rarr; <a href="/contracts/{{ $c.ID }}/budget">ФинПлан</a>
+            &rarr; <a href="/contracts/{{ $c.ID }}/budget/fact">ФинФакт</a>
+            &rarr; <a href="/contracts/{{ $c.ID }}/budget/compare">Сравнение</a>
+            &rarr; <span style="color: var(--text-soft);">ФОТ</span>
+            &rarr; <a href="/contracts/{{ $c.ID }}/documents">Документы</a>
+        </div>
+    </div>
+
+    <div class="actions">
+        <a href="/reports?contract_id={{ $c.ID }}" class="btn btn-sm" title="Рапорт сотрудников по этому договору">📊 Рапорт</a>
+    </div>
+</div>
+
+<!-- Переключатели группировки -->
+<div class="filter-bar" style="margin-bottom: 15px; display: flex; gap: 10px; align-items: center;">
+    <span>Группировать:</span>
+    <a href="?group=work" class="btn btn-sm {{ if eq .GroupBy "work" }}btn-primary{{ end }}">По видам работ</a>
+    <a href="?group=stage" class="btn btn-sm {{ if eq .GroupBy "stage" }}btn-primary{{ end }}">По этапам</a>
+</div>
+
+<!-- Карточки итогов -->
+<div class="totals" style="margin-bottom: 20px;">
+    <div class="total-card">
+        <span>План ФОТ</span>
+        <strong>{{ money .Summary.TotalPlanFot }}</strong>
+        <div class="vat-hint">Дней: {{ printf "%.0f" .Summary.TotalPlanDays }}</div>
+    </div>
+    <div class="total-card">
+        <span>Факт ФОТ</span>
+        <strong>{{ money .Summary.TotalFactFot }}</strong>
+        <div class="vat-hint">Дней: {{ printf "%.0f" .Summary.TotalFactDays }}</div>
+    </div>
+    <div class="total-card">
+        <span>Остаток ФОТ</span>
+        <strong class="{{ if gt .Summary.TotalPlanFot .Summary.TotalFactFot }}text-success{{ else }}text-danger{{ end }}">
+            {{ money (sub .Summary.TotalPlanFot .Summary.TotalFactFot) }}
+        </strong>
+    </div>
+    <div class="total-card">
+        <span>Остаток дней</span>
+        <strong class="{{ if gt .Summary.TotalPlanDays .Summary.TotalFactDays }}text-success{{ else }}text-danger{{ end }}">
+            {{ printf "%.0f" (sub .Summary.TotalPlanDays .Summary.TotalFactDays) }}
+        </strong>
+    </div>
+</div>
+
+<!-- Таблица -->
+<div class="table-scroll">
+    <table class="data-table">
+        <thead>
+        <tr>
+            <th style="width: 20%;">Сотрудник</th>
+            <th style="width: 25%;">{{ if eq .GroupBy "work" }}Этап / Работа{{ else }}Вид работ{{ end }}</th>
+            <th style="width: 5%;"></th> <!-- Пустая для выравнивания -->
+            <th class="num" style="width: 15%;">Дней (факт)</th>
+            <th class="num" style="width: 15%;">Ставка/день</th>
+            <th class="num" style="width: 20%;">ФОТ (факт)</th>
+        </tr>
+        </thead>
+        <tbody>
+        {{ range .Groups }}
+            <!-- ЗАГОЛОВОК ГРУППЫ -->
+            <tr class="stage-header-row" style="background: var(--surface-alt);">
+                <td colspan="3" style="font-weight: bold; font-size: 15px; color: var(--accent);">
+                    <!-- Ссылка на рапорт по группе -->
+                    <a href="/reports?contract_id={{ $.Contract.ID }}&{{ if eq $.GroupBy "work" }}work_kind={{ .Title }}{{ else }}stage={{ (index .Rows 0).StageNumber }}{{ end }}" target="_blank" style="color: var(--accent); text-decoration: none;">
+                        {{ .Title }}
+                    </a>
+                </td>
+                <td class="num">
+                    <span style="font-weight: bold; font-size: 14px;">{{ printf "%.0f" .TotalDays }}</span>
+                    <span class="fot-plan-hint">из {{ printf "%.0f" .PlanDays }}</span>
+                </td>
+                <td class="num">
+                    {{ if gt .Economy 0.0 }}
+                        <span class="text-success" style="font-weight: bold; font-size: 13px;">Экономия: {{ money .Economy }}</span>
+                    {{ else if lt .Economy 0.0 }}
+                        <span class="text-danger" style="font-weight: bold; font-size: 13px;">Перерасход: {{ money (mathAbs .Economy) }}</span>
+                    {{ else }}
+                        <span class="muted">—</span>
+                    {{ end }}
+                </td>
+                <td class="num">
+                    <span style="font-weight: bold; font-size: 14px;">{{ money .TotalSalary }}</span>
+                    <span class="fot-plan-hint">из {{ money .PlanSalary }}</span>
+                </td>
+            </tr>
+
+            <!-- СТРОКИ СОТРУДНИКОВ -->
+            {{ range .Rows }}
+                <tr class="cost-row">
+                    <td style="padding-left: 20px; font-weight: 500;">
+                        <!-- Ссылка на рапорт по сотруднику, с учетом группировки -->
+                        <a href="/reports?contract_id={{ $.Contract.ID }}&employee_id={{ .UserID }}&work_kind={{ .WorkKind }}&stage={{ .StageNumber }}" 
+                           target="_blank" style="color: var(--text); text-decoration: none;">
+                            {{ .EmployeeName }}
+                        </a>
+                    </td>
+                    <td>
+                        {{ if eq $.GroupBy "work" }}
+                            <!-- Ссылка на конкретный этап сотрудника -->
+                            <a href="/reports?contract_id={{ $.Contract.ID }}&employee_id={{ .UserID }}&stage={{ .StageNumber }}" target="_blank" style="color: var(--text);">
+                                {{ .StageNumber }} — {{ .StageName }}
+                            </a>
+                        {{ else }}
+                            <!-- Ссылка на конкретный вид работ сотрудника -->
+                            <a href="/reports?contract_id={{ $.Contract.ID }}&employee_id={{ .UserID }}&work_kind={{ .WorkKind }}" target="_blank" style="color: var(--text);">
+                                {{ .WorkKind }}
+                            </a>
+                        {{ end }}
+                    </td>
+                    <td></td>
+                    <td class="num">{{ printf "%.0f" .Days }}</td>
+                    <td class="num">{{ money .Rate }}</td>
+                    <td class="num">{{ money .Salary }}</td>
+                </tr>
+            {{ end }}
+        {{ else }}
+            <tr><td colspan="6" class="empty">Нет данных</td></tr>
+        {{ end }}
+        </tbody>
+    </table>
+</div>
+
+{{ template "layout_footer" . }}
+{{ end }}

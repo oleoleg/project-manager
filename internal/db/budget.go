@@ -753,14 +753,14 @@ func (r *BudgetRepo) DeleteFact(ctx context.Context, contractID string) error {
 
 // Метод добавления строки факта
 // Используется для авто-генерации ЗП, Накладных и других операций.
-func (r *BudgetRepo) InsertFactLine(ctx context.Context, l *models.BudgetFactLine) error {
+func (r *BudgetRepo) InsertFactLine(ctx context.Context, tx pgx.Tx, l *models.BudgetFactLine) error {
 	// Явно приводим к any для корректной работы с NULL
 	var planLineID any = nil
 	if l.PlanLineID != nil {
 		planLineID = *l.PlanLineID
 	}
 
-	_, err := r.pool.Exec(ctx, `
+	_, err := tx.Exec(ctx, `
         INSERT INTO budget_fact_lines (
             contract_id, plan_line_id, stage_number, stage_name, work_kind, name, 
             operation_date, delay_days, payment_date, operation_type, 
@@ -777,14 +777,18 @@ func (r *BudgetRepo) InsertFactLine(ctx context.Context, l *models.BudgetFactLin
 	return nil
 }
 
+func (r *BudgetRepo) BeginTx(ctx context.Context) (pgx.Tx, error) {
+	return r.pool.Begin(ctx)
+}
+
 // DeleteAutoFactLinesByMonth удаляет ЗП и Накладные за конкретный месяц (формат "2026-10")
-func (r *BudgetRepo) DeleteAutoFactLinesByMonth(ctx context.Context, contractID string, monthStr string) error {
+func (r *BudgetRepo) DeleteAutoFactLinesByMonth(ctx context.Context, tx pgx.Tx, contractID string, monthStr string) error {
 	// Находим первый и последний день месяца
 	t, _ := time.Parse("2006-01", monthStr)
 	start := t
 	end := t.AddDate(0, 1, -1)
 
-	_, err := r.pool.Exec(ctx, `
+	_, err := tx.Exec(ctx, `
         DELETE FROM budget_fact_lines 
         WHERE contract_id = $1 
           AND operation_type IN ('Зарплата сотрудникам', 'Накладные')

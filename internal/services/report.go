@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/oleoleg/project-manager/internal/clients"
+	"github.com/oleoleg/project-manager/internal/models"
 )
 
 const reportDateTimeLayout = "2006-01-02T15:04:05"
@@ -129,7 +130,8 @@ type ListFilter struct {
 	UserID       *int64
 	DepartmentID *int64
 	PrjStage     *string
-	WorkType     *int32
+	WorkType     *int64
+	WorkKind     *string
 	Limit        int
 	Offset       int
 }
@@ -152,6 +154,7 @@ func (s *ReportsService) List(ctx context.Context, f ListFilter) (*ReportsPage, 
 		DepartmentID: f.DepartmentID,
 		PrjStage:     f.PrjStage,
 		WorkType:     f.WorkType,
+		WorkKind:     f.WorkKind,
 		Limit:        f.Limit,
 		Offset:       f.Offset,
 	})
@@ -176,7 +179,7 @@ func (s *ReportsService) List(ctx context.Context, f ListFilter) (*ReportsPage, 
 	for _, u := range users {
 		usersByID[u.ID] = u
 	}
-	workTypesByID := make(map[int32]clients.WorktypeItem, len(workTypes))
+	workTypesByID := make(map[int64]clients.WorktypeItem, len(workTypes))
 	for _, w := range workTypes {
 		workTypesByID[w.ID] = w
 	}
@@ -303,4 +306,241 @@ func parseReportTime(s string) (time.Time, error) {
 		lastErr = err
 	}
 	return time.Time{}, lastErr
+}
+
+// FotRow — конкретная строка с сотрудником
+type FotRow struct {
+	UserID       int64
+	EmployeeName string
+	WorkKind     string
+	StageNumber  string
+	StageName    string
+	Days         float64
+	Rate         float64
+	Salary       float64
+}
+
+// FotGroup — группа (Этап или Вид работ)
+type FotGroup struct {
+	Title       string
+	Rows        []FotRow
+	TotalDays   float64
+	TotalSalary float64
+	PlanDays    float64
+	PlanSalary  float64
+	Economy     float64
+}
+
+// FotSummary — итоговые карточки
+type FotSummary struct {
+	TotalPlanFot  float64
+	TotalFactFot  float64
+	TotalPlanDays float64
+	TotalFactDays float64
+}
+
+func (s *ReportsService) GetFotData(ctx context.Context, contractID string, groupBy string, planCosts []models.StageCost, stages []models.Stage) ([]FotGroup, FotSummary, error) {
+	// 1. Получаем данные из API (за всё время)
+	now := time.Now()
+	from := time.Date(2000, 1, 1, 0, 0, 0, 0, time.Local)
+	to := now
+
+	resp, err := s.client.FetchReports(ctx, clients.ReportsQuery{
+		From:  &from,
+		To:    &to,
+		PrjID: &contractID,
+		Limit: 5000,
+	})
+	if err != nil {
+		return nil, FotSummary{}, err
+	}
+
+	// 2. Загружаем пользователей для получения ФИО
+	users, _ := s.client.FetchUsers(ctx)
+	userMap := make(map[int64]clients.UserItem)
+	for _, u := range users {
+		userMap[u.ID] = u
+	}
+
+	// 3. Строим маппинг ставок: "StageNumber_WorkKind" -> Rate
+	rateMap := make(map[string]float64)
+	for _, c := range planCosts {
+		for _, st := range stages {
+			if st.GUID == c.StageGUID {
+				rateMap[st.StageNumber+"_"+c.WorkKind] = c.RatePerDay
+				break
+			}
+		}
+	}
+
+	// 4. Агрегируем фактические часы по сотрудникам и этапам/работам
+	// Ключ: userID_Stage_Work
+	type AggData struct {
+		UserID      int64
+		StageNumber string
+		StageName   string
+		WorkKind    string
+		Days        float64
+	}
+	aggMap := make(map[string]*AggData)
+
+	for _, it := range resp.Items {
+		stageNum, wk := "", ""
+		if it.PrjStage != nil {
+			stageNum = *it.PrjStage
+		}
+		if it.WorkKind != nil {
+			wk = *it.WorkKind
+		}
+		if stageNum == "" || wk == "" {
+			continue
+		}
+
+		// Считаем часы
+		var start, end time.Time
+		if t, err := time.ParseInLocation("2006-01-02T15:04:05", it.StartTime, time.Local); err == nil {
+			start = t
+		} else if t, err := time.ParseInLocation("2006-01-02T15:04", it.StartTime, time.Local); err == nil {
+			start = t
+		}
+		if t, err := time.ParseInLocation("2006-01-02T15:04:05", it.EndTime, time.Local); err == nil {
+			end = t
+		} else if t, err := time.ParseInLocation("2006-01-02T15:04", it.EndTime, time.Local); err == nil {
+			end = t
+		}
+		if start.IsZero() || end.IsZero() || !end.After(start) {
+			continue
+		}
+
+		days := end.Sub(start).Hours() / 8.0
+
+		key := fmt.Sprintf("%d_%s_%s", it.UserID, stageNum, wk)
+		if aggMap[key] == nil {
+			aggMap[key] = &AggData{
+				UserID:      it.UserID,
+				StageNumber: stageNum,
+				WorkKind:    wk,
+			}
+		}
+		aggMap[key].Days += days
+	}
+
+	// 5. Формируем строки и группы
+	groupsMap := make(map[string]*FotGroup)
+	var groupOrder []string
+	var summary FotSummary
+
+	// 5.1. Разбираем агрегированные факты
+	for _, a := range aggMap {
+		rate := rateMap[a.StageNumber+"_"+a.WorkKind]
+		if rate == 0 {
+			continue // Пропускаем, если нет ставки
+		}
+
+		// ФИО
+		empName := fmt.Sprintf("Сотрудник %d", a.UserID)
+		if u, ok := userMap[a.UserID]; ok {
+			empName = u.Longname
+			if empName == "" {
+				empName = u.Username
+			}
+		}
+
+		// Ищем имя этапа (нужно для отображения в строке, даже если группировка по work)
+		stageName := ""
+		for _, st := range stages {
+			if st.StageNumber == a.StageNumber {
+				stageName = st.Name
+				a.StageName = st.Name
+				break
+			}
+		}
+
+		// Группировка
+		var groupTitle string
+		if groupBy == "work" {
+			groupTitle = a.WorkKind
+		} else if groupBy == "stage" {
+			if stageName != "" {
+				groupTitle = fmt.Sprintf("Этап %s — %s", a.StageNumber, stageName)
+			} else {
+				groupTitle = "Этап " + a.StageNumber
+			}
+		} else {
+			groupTitle = "Отдел"
+		}
+
+		if groupsMap[groupTitle] == nil {
+			groupsMap[groupTitle] = &FotGroup{Title: groupTitle}
+			groupOrder = append(groupOrder, groupTitle)
+		}
+
+		salary := a.Days * rate
+
+		// Добавляем строку в группу
+		groupsMap[groupTitle].Rows = append(groupsMap[groupTitle].Rows, FotRow{
+			UserID:       a.UserID,
+			EmployeeName: empName,
+			StageNumber:  a.StageNumber,
+			StageName:    a.StageName,
+			WorkKind:     a.WorkKind,
+			Days:         a.Days,
+			Rate:         rate,
+			Salary:       salary,
+		})
+
+		// Обновляем итоги группы
+		groupsMap[groupTitle].TotalDays += a.Days
+		groupsMap[groupTitle].TotalSalary += salary
+
+		// Общие итоги
+		summary.TotalFactDays += a.Days
+		summary.TotalFactFot += salary
+	}
+
+	// 5.2. Добавляем плановые данные по группам
+	for _, c := range planCosts {
+		var groupTitle string
+		if groupBy == "work" {
+			groupTitle = c.WorkKind
+		} else if groupBy == "stage" {
+			for _, st := range stages {
+				if st.GUID == c.StageGUID {
+					if st.Name != "" {
+						groupTitle = fmt.Sprintf("Этап %s — %s", st.StageNumber, st.Name)
+					} else {
+						groupTitle = "Этап " + st.StageNumber
+					}
+					break
+				}
+			}
+		} else {
+			groupTitle = "Отдел"
+		}
+
+		if groupsMap[groupTitle] != nil {
+			groupsMap[groupTitle].PlanDays += c.LaborDays
+			groupsMap[groupTitle].PlanSalary += c.FOTPlan
+			groupsMap[groupTitle].Economy = groupsMap[groupTitle].PlanSalary - groupsMap[groupTitle].TotalSalary
+		}
+
+		summary.TotalPlanFot += c.FOTPlan
+		summary.TotalPlanDays += c.LaborDays
+	}
+
+	// 6. Собираем итоговый массив групп
+	var result []FotGroup
+	// Сортируем группы по названию (или можно по-другому)
+	sort.Strings(groupOrder)
+
+	for _, title := range groupOrder {
+		g := groupsMap[title]
+		// Сортируем сотрудников внутри группы по алфавиту
+		sort.Slice(g.Rows, func(i, j int) bool {
+			return g.Rows[i].EmployeeName < g.Rows[j].EmployeeName
+		})
+		result = append(result, *g)
+	}
+
+	return result, summary, nil
 }

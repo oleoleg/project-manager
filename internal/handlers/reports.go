@@ -24,7 +24,8 @@ type reportsFilterView struct {
 	UserID       *int64
 	DepartmentID *int64
 	PrjStage     *string
-	WorkType     *int32
+	WorkType     *int64
+	WorkKind     *string
 	From, To     *time.Time
 }
 
@@ -66,10 +67,12 @@ func (h *ReportsHandler) Index(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if v := q.Get("work_type"); v != "" {
-		if n, err := strconv.ParseInt(v, 10, 32); err == nil {
-			wt := int32(n)
-			f.WorkType = &wt
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			f.WorkType = &n
 		}
+	}
+	if v := q.Get("work_kind"); v != "" {
+		f.WorkKind = &v
 	}
 
 	now := time.Now()
@@ -131,6 +134,7 @@ func (h *ReportsHandler) Index(w http.ResponseWriter, r *http.Request) {
 		DepartmentID: f.DepartmentID,
 		PrjStage:     f.PrjStage,
 		WorkType:     f.WorkType,
+		WorkKind:     f.WorkKind,
 		From:         f.From,
 		To:           f.To,
 	}
@@ -138,6 +142,7 @@ func (h *ReportsHandler) Index(w http.ResponseWriter, r *http.Request) {
 	data["Contracts"] = contracts
 	data["Employees"] = dict.Users
 	data["Departments"] = dict.Departments
+	data["WorkTypes"] = dict.WorkTypes
 	data["WorkKinds"] = models.WorkKinds
 	data["Flash"] = q.Get("flash")
 	data["UpdateError"] = q.Get("update_error")
@@ -147,7 +152,7 @@ func (h *ReportsHandler) Index(w http.ResponseWriter, r *http.Request) {
 
 func reportsQueryString(q url.Values) string {
 	v := url.Values{}
-	for _, k := range []string{"contract_id", "employee_id", "department_id", "stage", "work_type", "from", "to", "offset"} {
+	for _, k := range []string{"contract_id", "employee_id", "department_id", "stage", "work_type", "work_kind", "from", "to", "offset"} {
 		if val := q.Get(k); val != "" {
 			v.Set(k, val)
 		}

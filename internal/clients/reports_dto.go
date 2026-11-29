@@ -15,7 +15,7 @@ type ReportItem struct {
 	ID          int64   `json:"id"`
 	UserID      int64   `json:"userid"`
 	PrjID       string  `json:"prj_id"`
-	WorkType    int32   `json:"work_type"`
+	WorkType    int64   `json:"work_type"`
 	StartTime   string  `json:"start_time"`
 	EndTime     string  `json:"end_time"`
 	Description string  `json:"description"`
@@ -33,7 +33,7 @@ type WorktypesResponse struct {
 }
 
 type WorktypeItem struct {
-	ID             int32  `json:"id"`
+	ID             int64  `json:"id"`
 	Name           string `json:"name"`
 	CalculateHours bool   `json:"calculate_hours"`
 }

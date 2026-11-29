@@ -1845,3 +1845,15 @@ html[data-theme="dark"] .doc-badge--stage-review {
     margin-top: 2px;
     line-height: 1.2;
 }
+
+/* =====================================================
+   Таблица ФОТ (budget_fot.html)
+   ===================================================== */
+
+/* Стили для мелкого плана в заголовке */
+.fot-plan-hint {
+    font-size: 11px;
+    color: var(--text-soft);
+    display: block;
+    margin-top: 2px;
+}

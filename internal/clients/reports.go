@@ -45,7 +45,8 @@ type ReportsQuery struct {
 	UserID       *int64
 	DepartmentID *int64
 	PrjStage     *string
-	WorkType     *int32
+	WorkType     *int64
+	WorkKind     *string
 	Limit        int // 0 — дефолт источника (1000)
 	Offset       int
 }
@@ -76,7 +77,10 @@ func (c *ReportsClient) FetchReports(ctx context.Context, q ReportsQuery) (*Repo
 		v.Set("prj_stage", *q.PrjStage)
 	}
 	if q.WorkType != nil {
-		v.Set("work_type", strconv.FormatInt(int64(*q.WorkType), 10))
+		v.Set("work_type", strconv.FormatInt(*q.WorkType, 10))
+	}
+	if q.WorkKind != nil {
+		v.Set("work_kind", *q.WorkKind)
 	}
 	if q.Limit > 0 {
 		v.Set("limit", strconv.Itoa(q.Limit))

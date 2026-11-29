@@ -41,18 +41,18 @@
             <tr>
                 <th style="width: 60px; text-align: center;">Этап</th>
                 <th>Вид работы</th>
-                <th class="num">Стоимость работ<br><span class="vat-hint">(план)</span></th>
+                <th class="num">Стоимость работ</th>
                 <th class="num">ФОТ</th>
                 <th class="num">Коэф.</th>
                 <th class="num">Т/з, дни</th>
                 <th class="num">Ставка/день</th>
                 <th class="num">Командир.</th>
-                <th class="num">Обор. (прод.)<br><span class="vat-hint">(план)</span></th>
+                <th class="num">Обор. (прод.)</th>
                 <th class="num">Обор. (себест.)</th>
                 <th class="num">Субподряд</th>
                 <th class="num">Комиссия</th>
-                <th class="num">Накладные</th>
                 <th class="num">Другое</th>
+                <th class="num">Накладные</th>
             </tr>
             </thead>
             <tbody>
@@ -78,23 +78,85 @@
                         <td></td>
                         <td>{{ $row.WorkKind }}</td>
                         
-                        <td class="num ft-sale">{{ if $row.PlanCost }}{{ money $row.PlanCost }}{{ end }}</td>
-                        <td class="num ft-fot">{{ if $row.FactFOT }}{{ money $row.FactFOT }}{{ end }}</td>
-                        <td class="num">
-                            {{ if and $row.PlanCost $row.FactFOT }}
-                                {{ printf "%.2f" (div $row.FactFOT $row.PlanCost) }}
+                        <!-- СТОИМОСТЬ РАБОТ -->
+                        <td class="num ft-sale">
+                            {{ if $row.FactCost }}{{ money $row.FactCost }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanCost }}
+                                <div class="plan-hint">{{ money $row.PlanCost }}</div>
                             {{ end }}
                         </td>
-                        <td class="num ft-days">{{ if $row.FactDays }}{{ printf "%.0f" $row.FactDays }}{{ end }}</td>
-                        <td class="num ft-rate">{{ if $row.FactRate }}{{ money $row.FactRate }}{{ end }}</td>
+
+                        <!-- ФОТ -->
+                        <td class="num ft-fot">
+                            {{ if $row.FactFOT }}{{ money $row.FactFOT }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanFOT }}
+                                <div class="plan-hint">{{ money $row.PlanFOT }}</div>
+                            {{ end }}
+                        </td>
+
+                         <!-- Коэф -->
+                        <td class="num">
+                            {{ if and $row.FactCost $row.FactFOT }}
+                                {{ printf "%.2f" (div $row.FactFOT $row.FactCost) }}
+                            {{else}}<br>
+                            {{ end }}
+                            {{ if and $row.PlanCost $row.PlanFOT }}
+                                <div class="plan-hint">{{ printf "%.2f" (div $row.PlanFOT $row.PlanCost) }}</div>
+                            {{ end }}
+                        </td>
+
+                         <!-- Т/З ДНИ -->
+                        <td class="num ft-days">
+                            {{ if $row.FactDays }}{{ printf "%.0f" $row.FactDays }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanDays }}
+                                <div class="plan-hint">{{ printf "%.0f" $row.PlanDays }}</div>
+                            {{ end }}
+                        </td>
                         
-                        <td class="num ft-travel">{{ if $row.FactTravel }}{{ money $row.FactTravel }}{{ end }}</td>
-                        <td class="num ft-eq-sale">{{ if $row.PlanEqSale }}{{ money $row.PlanEqSale }}{{ end }}</td>
-                        <td class="num ft-eq-cost">{{ if $row.FactEqCost }}{{ money $row.FactEqCost }}{{ end }}</td>
-                        <td class="num ft-sub">{{ if $row.FactSub }}{{ money $row.FactSub }}{{ end }}</td>
-                        <td class="num ft-comm">{{ if $row.FactComm }}{{ money $row.FactComm }}{{ end }}</td>
-                        <td class="num ft-over">{{ if $row.FactOver }}{{ money $row.FactOver }}{{ end }}</td>
-                        <td class="num ft-other">{{ if $row.FactOther }}{{ money $row.FactOther }}{{ end }}</td>
+                         <!-- СТАВКА -->
+                        <td class="num ft-rate">{{ if $row.FactRate }}{{ money $row.FactRate }}{{else}}<br>{{ end }}</td>
+                        
+                        <!-- КОМАНДИРОВОЧНЫЕ -->
+                        <td class="num ft-travel">
+                            {{ if $row.FactTravel }}{{ money $row.FactTravel }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanTravel }}<div class="plan-hint">{{ money $row.PlanTravel }}</div>{{ end }}
+                        </td>
+
+                        <!-- ОБОРУДОВАНИЕ (ПРОДАЖА) -->
+                        <td class="num ft-eq-sale">
+                            {{ if $row.FactEqSale }}{{ money $row.FactEqSale }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanEqSale }}<div class="plan-hint">{{ money $row.PlanEqSale }}</div>{{ end }}
+                        </td>
+
+                        <!-- ОБОРУДОВАНИЕ (СЕБЕСТОИМОСТЬ) -->
+                        <td class="num ft-eq-cost">
+                            {{ if $row.FactEqCost }}{{ money $row.FactEqCost }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanEqCost }}<div class="plan-hint">{{ money $row.PlanEqCost }}</div>{{ end }}
+                        </td>
+ 
+                        <!-- СУБПОДРЯД -->
+                        <td class="num ft-sub">
+                            {{ if $row.FactSub }}{{ money $row.FactSub }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanSub }}<div class="plan-hint">{{ money $row.PlanSub }}</div>{{ end }}
+                        </td>
+
+                        <!-- КОМИССИЯ -->
+                        <td class="num ft-comm">
+                            {{ if $row.FactComm }}{{ money $row.FactComm }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanComm }}<div class="plan-hint">{{ money $row.PlanComm }}</div>{{ end }}
+                        </td>
+                        
+                        <!-- ДРУГОЕ -->
+                        <td class="num ft-other">
+                            {{ if $row.FactOther }}{{ money $row.FactOther }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanOther }}<div class="plan-hint">{{ money $row.PlanOther }}</div>{{ end }}
+                        </td>
+
+                         <!-- НАКЛАДНЫЕ -->
+                        <td class="num ft-over">
+                            {{ if $row.FactOver }}{{ money $row.FactOver }}{{else}}<br>{{ end }}
+                            {{ if $row.PlanOver }}<div class="plan-hint">{{ money $row.PlanOver }}</div>{{ end }}
+                        </td>
                     </tr>
                 {{ end }}
             {{ end }}

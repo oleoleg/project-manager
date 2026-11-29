@@ -6,7 +6,6 @@
 {{ $showCosts := .ShowCosts }}
 
 {{/* удобный конструктор URL с сохранением всех параметров */}}
-{{ $base := printf "/contracts/%s" $c.ID }}
 {{ $curVat := $vatMode }}
 {{ $curStages := "open" }}
 {{ if $showAll }}{{ $curStages = "all" }}{{ end }}
@@ -37,7 +36,8 @@
             &rarr; <a href="/contracts/{{ $c.ID }}/budget">ФинПлан</a>
             &rarr; <a href="/contracts/{{ $c.ID }}/budget/fact">ФинФакт</a>
             &rarr; <a href="/contracts/{{ $c.ID }}/budget/compare">Сравнение</a>
-            &rarr; <a href="{{ $base }}/documents">Документы</a>
+            &rarr; <a href="/contracts/{{ $c.ID }}/budget/fot">ФОТ</a>
+            &rarr; <a href="/contracts/{{ $c.ID }}/documents">Документы</a>
         </div>
     </div>
 
@@ -47,9 +47,9 @@
         {{ end }}
         <a href="/reports?contract_id={{ $c.ID }}" class="btn btn-sm" title="Рапорт сотрудников по этому договору">📊 Рапорт</a>
         <div class="vat-toggle">
-            <a href="{{ $base }}?vat=without&stages={{ $curStages }}&costs={{ $curCosts }}"
+            <a href="/contracts/{{ $c.ID }}?vat=without&stages={{ $curStages }}&costs={{ $curCosts }}"
                class="btn btn-sm {{ if ne $vatMode "with" }}active{{ end }}">Без НДС</a>
-            <a href="{{ $base }}?vat=with&stages={{ $curStages }}&costs={{ $curCosts }}"
+            <a href="/contracts/{{ $c.ID }}?vat=with&stages={{ $curStages }}&costs={{ $curCosts }}"
                class="btn btn-sm {{ if eq $vatMode "with" }}active{{ end }}">С НДС</a>
         </div>
     </div>
@@ -115,17 +115,17 @@
         <h3>Этапы ({{ len .Problems }})</h3>
         <div class="collapsible-actions">
             <div class="stage-toggle">
-                <a href="{{ $base }}?vat={{ $curVat }}&stages=open&costs={{ $curCosts }}"
+                <a href="/contracts/{{ $c.ID }}?vat={{ $curVat }}&stages=open&costs={{ $curCosts }}"
                    class="btn btn-sm {{ if not $showAll }}active{{ end }}">В работе</a>
-                <a href="{{ $base }}?vat={{ $curVat }}&stages=all&costs={{ $curCosts }}"
+                <a href="/contracts/{{ $c.ID }}?vat={{ $curVat }}&stages=all&costs={{ $curCosts }}"
                    class="btn btn-sm {{ if $showAll }}active{{ end }}">Все</a>
             </div>
 
             {{ if $showCosts }}
-                <a href="{{ $base }}?vat={{ $curVat }}&stages={{ $curStages }}&costs=0"
+                <a href="/contracts/{{ $c.ID }}?vat={{ $curVat }}&stages={{ $curStages }}&costs=0"
                    class="btn btn-sm">Свернуть стоимости</a>
             {{ else }}
-                <a href="{{ $base }}?vat={{ $curVat }}&stages={{ $curStages }}&costs=1"
+                <a href="/contracts/{{ $c.ID }}?vat={{ $curVat }}&stages={{ $curStages }}&costs=1"
                    class="btn btn-sm">Развернуть стоимости</a>
             {{ end }}
 

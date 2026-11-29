@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"os/signal"
@@ -133,12 +134,6 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			}
 			return *p
 		},
-		"derefInt32": func(p *int32) int32 {
-			if p == nil {
-				return -1
-			}
-			return *p
-		},
 		"money": func(v float64) string {
 			s := strconv.FormatFloat(v, 'f', 2, 64)
 			return groupThousands(s) + " ₽"
@@ -167,12 +162,6 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			}
 			return "без НДС (НДС " + p + "%)"
 		},
-		"div": func(a, b float64) float64 {
-			if b == 0 {
-				return 0
-			}
-			return a / b
-		},
 		"containsLock": func(locked, field string) bool {
 			for _, p := range strings.Split(locked, ",") {
 				if strings.TrimSpace(p) == field {
@@ -197,12 +186,16 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			}
 			return id
 		},
-		"add": func(a, b float64) float64 {
-			return a + b
+		"add": func(a, b float64) float64 { return a + b },
+		"sub": func(a, b float64) float64 { return a - b },
+		"mul": func(a, b float64) float64 { return a * b },
+		"div": func(a, b float64) float64 {
+			if b == 0 {
+				return 0
+			}
+			return a / b
 		},
-		"mul": func(a, b float64) float64 {
-			return a * b
-		},
+		"mathAbs": func(v float64) float64 { return math.Abs(v) },
 		"list": func(items ...string) []string {
 			return items
 		},
@@ -295,7 +288,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	stageH := handlers.NewStageHandler(stageSvc, stageCostSvc, contractSvc, counterpartySvc, actSvc, budgetSvc, tmpl)
 	adminUserH := handlers.NewAdminUserHandler(userSvc, tmpl)
 	actH := handlers.NewActHandler(actSvc, stageSvc, contractSvc, tmpl)
-	budgetH := handlers.NewBudgetHandler(budgetSvc, contractSvc, stageSvc, stageCostSvc, counterpartySvc, tmpl)
+	budgetH := handlers.NewBudgetHandler(budgetSvc, contractSvc, stageSvc, stageCostSvc, counterpartySvc, reportsSvc, tmpl)
 	reportsH := handlers.NewReportsHandler(reportsSvc, contractSvc, tmpl)
 	docH := handlers.NewDocumentHandler(docSvc, contractSvc, counterpartySvc, tmpl)
 	serverSettingsH := handlers.NewServerSettingsHandler(serverSettingsSvc, baseDir, tmpl)
@@ -384,6 +377,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Get("/contracts/{id}/budget/fact", budgetH.FactIndex)
 			r.Get("/contracts/{id}/budget/fact/charts.json", budgetH.FactGetSummaryChart)
 			r.Get("/contracts/{id}/budget/fact/timeline.json", budgetH.FactGetTimelineChart)
+			r.Get("/contracts/{id}/budget/fot", budgetH.FotIndex)
 
 			// Сравнить Бюджет Факт vs План
 			r.Get("/contracts/{id}/budget/compare", budgetH.PlanFactIndex)

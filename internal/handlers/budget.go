@@ -25,11 +25,12 @@ type BudgetHandler struct {
 	stageSvc    *services.StageService
 	costSvc     *services.StageCostService
 	cpSvc       *services.CounterpartyService
+	reportsSvc  *services.ReportsService
 	tmpl        *template.Template
 }
 
-func NewBudgetHandler(svc *services.BudgetService, contractSvc *services.ContractService, stageSvc *services.StageService, costSvc *services.StageCostService, cpSvc *services.CounterpartyService, tmpl *template.Template) *BudgetHandler {
-	return &BudgetHandler{svc: svc, contractSvc: contractSvc, stageSvc: stageSvc, costSvc: costSvc, cpSvc: cpSvc, tmpl: tmpl}
+func NewBudgetHandler(svc *services.BudgetService, contractSvc *services.ContractService, stageSvc *services.StageService, costSvc *services.StageCostService, cpSvc *services.CounterpartyService, reportsSvc *services.ReportsService, tmpl *template.Template) *BudgetHandler {
+	return &BudgetHandler{svc: svc, contractSvc: contractSvc, stageSvc: stageSvc, costSvc: costSvc, cpSvc: cpSvc, reportsSvc: reportsSvc, tmpl: tmpl}
 }
 
 func (h *BudgetHandler) Index(w http.ResponseWriter, r *http.Request) {
@@ -641,6 +642,8 @@ func (h *BudgetHandler) FactAutoConfirmAutoRows(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	log.Printf("AutoConfirm: contract=%s, months=%v, confirm=%v", contractID, payload.Months, payload.ConfirmMonths)
+
 	err := h.svc.LoadActualSalary(r.Context(), contractID, payload.Months, payload.ConfirmMonths)
 	if err != nil {
 		log.Printf("load actual salary: %v", err)
@@ -1149,22 +1152,40 @@ type FactCostRow struct {
 	StageTotalCost float64 // Общая стоимость этапа (Cost из stages)
 	StageRemain    float64 // Остаток (StageTotalCost - Payments)
 	StageAdvance   float64 // Аванс в рублях
-	PlanCost       float64 // Стоимость работ из плана
-	PlanEqSale     float64 // Обор. (прод.) из плана
-	FactFOT        float64 // Пока 0
-	FactDays       float64 // Пока 0
-	FactRate       float64 // Пока 0
-	FactTravel     float64
-	FactEqCost     float64
-	FactSub        float64
-	FactComm       float64
-	FactOther      float64
-	FactOver       float64 // Накладные
+
+	// Стоимость и продажа
+	FactCost float64 // Факт (Стоимость работ)
+	PlanCost float64 // План (Стоимость работ)
+
+	FactEqSale float64 // Факт (Обор. прод.)
+	PlanEqSale float64 // План (Обор. прод.)
+
+	// ФОТ
+	FactFOT  float64 // Факт ЗП
+	PlanFOT  float64 // План ЗП
+	FactDays float64 // Фактические т/з дни (вычисляемое из ФОТ и ставки)
+	PlanDays float64 // План т/з дни
+	FactRate float64 // Ставка/день из плана
+
+	// Остальные затраты
+	FactTravel float64
+	PlanTravel float64
+	FactEqCost float64
+	PlanEqCost float64
+	FactSub    float64
+	PlanSub    float64
+	FactComm   float64
+	PlanComm   float64
+	FactOther  float64
+	PlanOther  float64
+	FactOver   float64
+	PlanOver   float64
 }
 
 // buildFactCostsRows собирает данные для таблицы факта
 func (h *BudgetHandler) buildFactCostsRows(ctx context.Context, contractID string, onlyConfirmed bool) []FactCostRow {
 	stages, _ := h.stageSvc.List(ctx, contractID)
+	settings, _, _ := h.svc.GetSettings(ctx, contractID)
 
 	// 1. Получаем план (для Cost и EquipmentSale)
 	planCosts, _ := h.costSvc.GetAllCostsForContract(ctx, contractID)
@@ -1280,10 +1301,27 @@ func (h *BudgetHandler) buildFactCostsRows(ctx context.Context, contractID strin
 				WorkKind: wk,
 			}
 
+			// 1. Заполняем ПЛАН (из stagePlan)
 			if p, ok := stagePlan[wk]; ok {
 				row.PlanCost = p.Cost
 				row.PlanEqSale = p.EquipmentSale
+				row.PlanFOT = p.FOTPlan
+				row.PlanDays = p.LaborDays
+				row.FactRate = p.RatePerDay
+
+				row.PlanTravel = p.TravelExpenses
+				row.PlanEqCost = p.EquipmentCost
+				row.PlanSub = p.Subcontract
+				row.PlanComm = p.Commission
+				row.PlanOther = p.OtherExpenses
+
+				// Накладные в плане = ФОТ * коэф (кроме Продажи, где нет ФОТ)
+				if wk != "Продажа" {
+					row.PlanOver = p.FOTPlan * settings.OverheadRate
+				}
 			}
+
+			// 2. Заполняем ФАКТ (из stageFact)
 			if f, ok := stageFact[wk]; ok {
 				row.FactTravel = f.Travel
 				row.FactEqCost = f.EqCost
@@ -1291,10 +1329,34 @@ func (h *BudgetHandler) buildFactCostsRows(ctx context.Context, contractID strin
 				row.FactComm = f.Comm
 				row.FactOther = f.Other
 				row.FactOver = f.Over
-				row.FactFOT = f.FOT // (пока пусто)
+				row.FactFOT = f.FOT
+
+				// Платежи по договору (Payments) — это доход.
+				// Если вид работы "Продажа", относим в FactEqSale, иначе в FactCost.
+				if wk == "Продажа" {
+					row.FactEqSale = stagePayments[st.GUID]
+					row.FactCost = 0
+				} else {
+					row.FactCost = stagePayments[st.GUID]
+					row.FactEqSale = 0
+				}
+			} else {
+				// Если факта нет, но есть платежи — тоже раскидываем
+				if wk == "Продажа" {
+					row.FactEqSale = stagePayments[st.GUID]
+				} else {
+					row.FactCost = stagePayments[st.GUID]
+				}
 			}
+
+			// 3. Вычисляем дни (только для не-продажи)
+			if row.FactRate > 0 && wk != "Продажа" {
+				row.FactDays = row.FactFOT / row.FactRate
+			}
+
 			rows = append(rows, row)
 		}
+
 	}
 
 	return rows
@@ -1516,4 +1578,44 @@ func (h *BudgetHandler) FactAutoConfirmPreview(w http.ResponseWriter, r *http.Re
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(previews)
+}
+
+func (h *BudgetHandler) FotIndex(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+	contract, err := h.contractSvc.GetByID(r.Context(), contractID)
+	if err != nil || contract == nil {
+		http.Error(w, "Договор не найден", http.StatusNotFound)
+		return
+	}
+
+	// Фильтр (по умолчанию work)
+	groupBy := r.URL.Query().Get("group")
+	if groupBy == "" {
+		groupBy = "work"
+	}
+
+	// Получаем этапы (через StageService)
+	stages, _ := h.stageSvc.List(r.Context(), contractID)
+
+	// Получаем план затрат (через StageCostService)
+	planCosts, _ := h.costSvc.GetAllCostsForContract(r.Context(), contractID)
+
+	// Получаем данные ФОТ
+	rows, summary, err := h.reportsSvc.GetFotData(r.Context(), contractID, groupBy, planCosts, stages)
+	if err != nil {
+		log.Printf("fot index: %v", err)
+		http.Error(w, "Ошибка загрузки данных: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+
+	cp, _ := h.cpSvc.GetByID(r.Context(), contract.CounterpartyID)
+
+	data := BaseData(r, "ФОТ проекта")
+	data["Contract"] = contract
+	data["Counterparty"] = cp
+	data["Groups"] = rows
+	data["Summary"] = summary
+	data["GroupBy"] = groupBy
+
+	RenderTemplate(w, h.tmpl, "budget_fot.html", data)
 }

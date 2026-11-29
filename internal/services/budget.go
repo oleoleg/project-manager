@@ -517,6 +517,13 @@ func (s *BudgetService) LoadActualSalary(ctx context.Context, contractID string,
 		return nil
 	}
 
+	// НАЧАЛО ТРАНЗАКЦИИ
+	tx, err := s.repo.BeginTx(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) // Откатится, если не будет Commit
+
 	// 1. Данные для расчета
 	stages, planCosts, err := s.repo.GetStagesForPlan(ctx, contractID)
 	if err != nil {
@@ -542,7 +549,7 @@ func (s *BudgetService) LoadActualSalary(ctx context.Context, contractID string,
 	// 2. Обрабатываем каждый месяц
 	for _, monthStr := range months {
 		// А. Удаляем старые ЗП и Накладные за этот месяц
-		if err := s.repo.DeleteAutoFactLinesByMonth(ctx, contractID, monthStr); err != nil {
+		if err := s.repo.DeleteAutoFactLinesByMonth(ctx, tx, contractID, monthStr); err != nil {
 			return err
 		}
 
@@ -636,7 +643,7 @@ func (s *BudgetService) LoadActualSalary(ctx context.Context, contractID string,
 				IsConfirmed:   shouldConfirm,
 			}
 
-			if err := s.repo.InsertFactLine(ctx, newLine); err != nil {
+			if err := s.repo.InsertFactLine(ctx, tx, newLine); err != nil {
 				return fmt.Errorf("ошибка вставки ЗП: %w", err)
 			}
 		}
@@ -675,11 +682,12 @@ func (s *BudgetService) LoadActualSalary(ctx context.Context, contractID string,
 				FactExpense:   overheadSum,
 				IsConfirmed:   shouldConfirm,
 			}
-			_ = s.repo.InsertFactLine(ctx, newLine)
+			_ = s.repo.InsertFactLine(ctx, tx, newLine)
 		}
 	}
 
-	return nil
+	// КОММИТИМ ТРАНЗАКЦИЮ
+	return tx.Commit(ctx)
 }
 
 // Хелпер для получения StageNumber по GUID
@@ -735,8 +743,8 @@ func (s *BudgetService) PreviewSalary(ctx context.Context, contractID string) ([
 
 	// 2. Идем в Рапорты
 	now := time.Now()
-	from := now.AddDate(-1, 0, 0)
-	to := now.AddDate(0, 0, -1)
+	from := now.AddDate(-10, 0, 0)
+	to := now.AddDate(0, 1, 0) // месяц в перед
 
 	resp, err := s.reportsClient.FetchReports(ctx, clients.ReportsQuery{
 		From:  &from,

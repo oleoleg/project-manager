@@ -40,6 +40,7 @@ func main() {
 			"items": []map[string]any{
 				{"id": 0, "name": "Офис", "calculate_hours": true},
 				{"id": 1, "name": "Командировка", "calculate_hours": true},
+				{"id": 2, "name": "Удаленная работа", "calculate_hours": true},
 			},
 		})
 	})
@@ -56,6 +57,7 @@ func main() {
 	http.HandleFunc("/reports/api/database/reports", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 
+		// 1. Парсим параметры
 		offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit == 0 {
@@ -63,82 +65,130 @@ func main() {
 		}
 
 		prjQuery := r.URL.Query().Get("prj_id")
+		userIDQuery := r.URL.Query().Get("userid")
+		deptIDQuery := r.URL.Query().Get("department_id")
+		workTypeQuery := r.URL.Query().Get("work_type")
+		workKindQuery := r.URL.Query().Get("work_kind")
+		stageQuery := r.URL.Query().Get("prj_stage")
+		fromStr := r.URL.Query().Get("from")
+		toStr := r.URL.Query().Get("to")
+
+		var fromTime, toTime time.Time
+		if fromStr != "" {
+			fromTime, _ = time.Parse("2006-01-02", fromStr)
+		}
+		if toStr != "" {
+			toTime, _ = time.Parse("2006-01-02", toStr)
+		}
+
 		if prjQuery != "" && prjQuery != "6666" {
 			json.NewEncoder(w).Encode(map[string]any{"items": []any{}, "total": 0, "limit": limit, "offset": offset})
 			return
 		}
 
-		var items []map[string]any
+		var allItems []map[string]any
 		now := time.Now()
-
-		// Генерируем данные за предыдущие 3 месяца (включая текущий)
-		// Для теста сгенерируем 5 записей в каждом месяце
 		idCounter := 1000
 
-		for m := 0; m < 2; m++ {
-			monthDate := now.AddDate(0, -m, 0)
-			for d := 1; d <= 5; d++ {
-				// Генерируем записи с разными этапами и видами работ
-				stageWk := []struct{ Stage, WK string }{
-					{"1", "ПИР"}, {"1", "ППО"}, {"2", "СМР"},
-					{"3", "ПИР"}, {"3", "ПНР"}, {"4", "ТО"}, {"5", "Сборка"},
+		// Генерируем данные за 3 месяца с разными этапами и работами
+		monthConfigs := []struct {
+			MonthOffset int
+			Stage, WK   string
+			WorkType    int
+			DeptID      int
+			UserID      int
+			Days        int
+		}{
+			// Текущий месяц (m=0)
+			{0, "1", "ПИР", 0, 2, 2, 3},    // 3 дня, Офис, ПО, Петров
+			{0, "3", "ПНР", 1, 4, 3, 5},    // 5 дней, Командировка, ПНР, Сидоров
+			{0, "5", "Сборка", 2, 5, 1, 2}, // 2 дня, Удаленка, ССТ, Иванов
+
+			// Прошлый месяц (m=1)
+			{1, "1", "ППО", 0, 1, 1, 4}, // 4 дня, Офис, ПОиПНР, Иванов
+			{1, "2", "СМР", 1, 3, 3, 6}, // 6 дней, Командировка, МО, Сидоров
+			{1, "4", "ТО", 2, 6, 2, 1},  // 1 день, Удаленка, ОСО, Петров
+
+			// Позапрошлый месяц (m=2)
+			{2, "3", "ПИР", 0, 2, 2, 8},    // 8 дней, Офис, ПО, Петров
+			{2, "2", "СМР", 1, 3, 3, 2},    // 2 дня, Командировка, МО, Сидоров
+			{2, "5", "Сборка", 0, 5, 1, 3}, // 3 дня, Офис, ССТ, Иванов
+		}
+
+		for _, cfg := range monthConfigs {
+			monthDate := now.AddDate(0, -cfg.MonthOffset, 0)
+
+			// Фильтр по датам
+			monthStart := time.Date(monthDate.Year(), monthDate.Month(), 1, 0, 0, 0, 0, time.Local)
+			monthEnd := monthStart.AddDate(0, 1, -1)
+			if !fromTime.IsZero() && monthEnd.Before(fromTime) {
+				continue
+			}
+			if !toTime.IsZero() && monthStart.After(toTime) {
+				continue
+			}
+
+			// Фильтры
+			if userIDQuery != "" && userIDQuery != strconv.Itoa(cfg.UserID) {
+				continue
+			}
+			if deptIDQuery != "" && deptIDQuery != strconv.Itoa(cfg.DeptID) {
+				continue
+			}
+			if workTypeQuery != "" && workTypeQuery != strconv.Itoa(cfg.WorkType) {
+				continue
+			}
+			if workKindQuery != "" && workKindQuery != cfg.WK {
+				continue
+			}
+			if stageQuery != "" && stageQuery != cfg.Stage {
+				continue
+			}
+
+			// Генерация дней
+			for d := 1; d <= cfg.Days; d++ {
+				// Раскидываем дни по месяцу, чтобы не выходили за границы
+				dayNum := d * 3
+				if dayNum > 28 {
+					dayNum = 28
 				}
 
-				// Берем один вариант из списка по кругу
-				sw := stageWk[d%len(stageWk)]
-
-				start := time.Date(monthDate.Year(), monthDate.Month(), d*3, 9, 0, 0, 0, time.Local)
+				start := time.Date(monthDate.Year(), monthDate.Month(), dayNum, 9, 0, 0, 0, time.Local)
 				end := start.Add(8 * time.Hour) // 8 часов = 1 день
 
-				items = append(items, map[string]any{
+				allItems = append(allItems, map[string]any{
 					"id":          idCounter,
-					"userid":      (d % 3) + 1,
+					"userid":      cfg.UserID,
 					"prj_id":      "6666",
-					"work_type":   0,
+					"work_type":   cfg.WorkType,
 					"start_time":  start.Format("2006-01-02T15:04:05"),
 					"end_time":    end.Format("2006-01-02T15:04:05"),
-					"description": "Тестовая запись",
+					"description": "Тестовая запись " + cfg.WK,
 					"timestamp":   now.Format("2006-01-02T15:04:05"),
-					"work_kind":   sw.WK,
-					"prj_stage":   sw.Stage,
+					"work_kind":   cfg.WK,
+					"prj_stage":   cfg.Stage,
 				})
 				idCounter++
 			}
 		}
 
-		for m := 1; m < 3; m++ {
-			monthDate := now.AddDate(0, -m, 0)
-			for d := 1; d <= 6; d++ {
-				// Генерируем записи с разными этапами и видами работ
-				stageWk := []struct{ Stage, WK string }{
-					{"3", "ПНР"}, {"4", "ТО"}, {"5", "Сборка"},
-				}
+		// Пагинация
+		total := len(allItems)
+		endIdx := offset + limit
+		if endIdx > total {
+			endIdx = total
+		}
 
-				// Берем один вариант из списка по кругу
-				sw := stageWk[d%len(stageWk)]
-
-				start := time.Date(monthDate.Year(), monthDate.Month(), d*3, 9, 0, 0, 0, time.Local)
-				end := start.Add(8 * time.Hour) // 8 часов = 1 день
-
-				items = append(items, map[string]any{
-					"id":          idCounter,
-					"userid":      (d % 3) + 1,
-					"prj_id":      "6666",
-					"work_type":   0,
-					"start_time":  start.Format("2006-01-02T15:04:05"),
-					"end_time":    end.Format("2006-01-02T15:04:05"),
-					"description": "Тестовая запись",
-					"timestamp":   now.Format("2006-01-02T15:04:05"),
-					"work_kind":   sw.WK,
-					"prj_stage":   sw.Stage,
-				})
-				idCounter++
-			}
+		var pagedItems []map[string]any
+		if offset < total {
+			pagedItems = allItems[offset:endIdx]
+		} else {
+			pagedItems = []map[string]any{}
 		}
 
 		json.NewEncoder(w).Encode(map[string]any{
-			"items":  items,
-			"total":  len(items),
+			"items":  pagedItems,
+			"total":  total,
 			"limit":  limit,
 			"offset": offset,
 		})
