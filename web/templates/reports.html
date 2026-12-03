@@ -34,7 +34,7 @@
         {{ end }}
     </select>
 
-    <select name="department_id" style="width: 180px;">
+    <select name="department_id" style="width: 160px;">
         <option value="">— все отделы —</option>
         {{ range .Departments }}
             <option value="{{ .ID }}" 
@@ -44,7 +44,7 @@
         {{ end }}
     </select>
     
-    <select name="work_type" style="min-width: 200px;">
+    <select name="work_type" style="width: 160px;">
         <option value="">— все места —</option>
         {{ range .WorkTypes }}
             <option value="{{ .ID }}" 
@@ -54,9 +54,9 @@
         {{ end }}
     </select>
 
-    <input type="text" name="work_kind" placeholder="Вид работ" value="{{ deref .Filter.WorkKind }}" style="width: 120px;">
-    
-    <input type="text" name="stage" placeholder="Этап" value="{{ deref .Filter.PrjStage }}" style="width: 100px;">
+    <input type="text" name="work_kind" placeholder="Вид работ" value="{{ deref .Filter.WorkKind }}" style="max-width: 160px; min-width:60px;">
+
+    <input type="text" name="stage" placeholder="Этап" value="{{ deref .Filter.PrjStage }}" style="max-width: 160px; min-width: 60px;" >
 
     <input type="date" name="from" value="{{ if .Filter.From }}{{ .Filter.From.Format "2006-01-02" }}{{ end }}" title="С даты">
     <input type="date" name="to"   value="{{ if .Filter.To }}{{ .Filter.To.Format "2006-01-02" }}{{ end }}" title="По дату">
@@ -124,7 +124,7 @@
                     {{ if eq .PrjID "0" }}
                         <span class="muted">не учтен </span> 
                     {{ else }}
-                        <a href="/contracts/{{ .PrjID }}" target="_blank" onclick="return false;">{{ .PrjID }}</a>
+                        <a href="/contracts/{{ .PrjID }}/budget/fot" target="_blank">{{ .PrjID }}</a>
                     {{ end }}
                 </td>
                 <td>

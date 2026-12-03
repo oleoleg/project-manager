@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -1618,4 +1619,77 @@ func (h *BudgetHandler) FotIndex(w http.ResponseWriter, r *http.Request) {
 	data["GroupBy"] = groupBy
 
 	RenderTemplate(w, h.tmpl, "budget_fot.html", data)
+}
+
+func (h *BudgetHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+
+	// 1. Получаем данные договора и настроек
+	contract, err := h.contractSvc.GetByID(r.Context(), contractID)
+	if err != nil || contract == nil {
+		http.Error(w, "Договор не найден", http.StatusNotFound)
+		return
+	}
+	settings, _, _ := h.svc.GetSettings(r.Context(), contractID)
+
+	// 2. Получаем строки плана (у тебя это lines из GetLatestPlan)
+	// Если плана нет, можно вернуть ошибку или пустой файл.
+	_, lines, err := h.svc.GetLatestPlan(r.Context(), contractID)
+	if err != nil {
+		http.Error(w, "Ошибка загрузки плана", http.StatusInternalServerError)
+		return
+	}
+
+	// Формируем данные для шапки
+	contractDate := ""
+	if contract.ContractDate != nil { // Предполагаю, что поле опциональное
+		contractDate = contract.ContractDate.Format("02.01.2006")
+	}
+
+	// 3. Формируем данные для Excel
+	meta := services.ExcelExportMeta{
+		ContractID:         contract.ID,
+		ContractName:       contract.ContractNumber,
+		ContractDate:       contractDate,
+		WorkName:           contract.WorkName,
+		StartDate:          settings.ProjectStartDate,
+		EndDate:            *settings.ProjectEndDate, // Внимание: нужно проверить на nil!
+		DelayDays:          settings.PaymentDelayDays,
+		OverheadRate:       settings.OverheadRate,
+		EquipPrepayPercent: settings.EquipPaymentPercent, // % предоплаты
+		EquipDelayDays:     settings.EquipPaymentDelay,   // дней отсрочки
+	}
+
+	var exportRows []services.ExcelExportRow
+	for _, l := range lines {
+		exportRows = append(exportRows, services.ExcelExportRow{
+			GroupType: l.OperationType,
+			WorkKind:  l.WorkKind,
+			Name:      l.Name,
+			OpDate:    l.OperationDate,
+			DelayDays: l.DelayDays,
+			Income:    l.Income,
+			Expense:   l.Expense,
+			Note:      l.Note,
+			Stage:     l.StageNumber,
+		})
+	}
+
+	// 4. Генерируем файл
+	templatePath := filepath.Join("templates_xlsx", "template_finplan.xlsx")
+	f, err := services.GenerateFinPlanExcel(templatePath, meta, exportRows)
+	if err != nil {
+		log.Printf("excel export: %v", err)
+		http.Error(w, "Ошибка генерации Excel", http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+
+	// 5. Отдаем файл пользователю
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="FinPlan_%s.xlsx"`, contractID))
+
+	if err := f.Write(w); err != nil {
+		log.Printf("excel write: %v", err)
+	}
 }
