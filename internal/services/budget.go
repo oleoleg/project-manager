@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/oleoleg/project-manager/internal/clients"
 	"github.com/oleoleg/project-manager/internal/db"
 	"github.com/oleoleg/project-manager/internal/models"
+	"github.com/xuri/excelize/v2"
 )
 
 type BudgetService struct {
@@ -690,16 +693,6 @@ func (s *BudgetService) LoadActualSalary(ctx context.Context, contractID string,
 	return tx.Commit(ctx)
 }
 
-// Хелпер для получения StageNumber по GUID
-func getStageNumByGUID(stages []models.Stage, guid string) (string, bool) {
-	for _, s := range stages {
-		if s.GUID == guid {
-			return s.StageNumber, true
-		}
-	}
-	return "", false
-}
-
 // SalaryRowPreview — конкретная строка (Этап + Вид работ), которая будет создана
 type SalaryRowPreview struct {
 	StageNumber string  `json:"stage_number"`
@@ -853,6 +846,158 @@ func (s *BudgetService) PreviewSalary(ctx context.Context, contractID string) ([
 	return result, nil
 }
 
+// ExcelExportRow — одна строка для выгрузки
+type ExcelExportRow struct {
+	GroupType string // "Платежи по договору"
+	WorkKind  string // "ПИР"
+	Name      string // "Оплата по договору..."
+	OpDate    time.Time
+	DelayDays int
+	Income    float64
+	Expense   float64
+	Note      string
+	Stage     string
+}
+
+type ExcelFactRow struct {
+	GroupType string // Платежи по договору
+	WorkKind  string // ПИР
+	Name      string // Наименование
+	OpDate    string // Дата операции (строка)
+	DelayDays int
+	Income    float64
+	Expense   float64
+	Note      string
+	Stage     string
+	Confirmed string // "да" или "нет"
+}
+
+type ExcelExportMeta struct {
+	ContractID         string
+	ContractName       string
+	ContractDate       string // или time.Time, если нужно форматировать
+	WorkName           string // Полное наименование договора
+	StartDate          time.Time
+	EndDate            time.Time
+	DelayDays          int
+	OverheadRate       float64 // Накладные (например, 150 или 1.5, в зависимости от того, как хранится)
+	EquipPrepayPercent float64 // Предоплата за оборудование %
+	EquipDelayDays     int     // Отсрочка оплаты по оборудованию
+}
+
+type ImportedFactRow struct {
+	WorkKind  string
+	Name      string
+	OpDate    time.Time
+	DelayDays int
+	Income    float64
+	Expense   float64
+	Note      string
+	Stage     string
+	Confirmed bool
+	GroupType string
+}
+
+// =====================================================
+// Главные функции генерации/импорта
+// =====================================================
+
+func GenerateFullExcel(tmplPath string, meta ExcelExportMeta, planRows []ExcelExportRow, factRows []ExcelFactRow) (*excelize.File, error) {
+	f, err := excelize.OpenFile(tmplPath)
+	if err != nil {
+		return nil, fmt.Errorf("не удалось открыть шаблон: %w", err)
+	}
+
+	fillHeader(f, "Фин.План", meta)
+	fillHeader(f, "Фин.Факт", meta)
+
+	fillFinPlanSheet(f, "Фин.План", planRows)
+	fillFinFactSheet(f, "Фин.Факт", factRows)
+
+	return f, nil
+}
+
+func ImportFactExcel(file io.Reader) ([]ImportedFactRow, error) {
+	f, err := excelize.OpenReader(file)
+	if err != nil {
+		return nil, fmt.Errorf("не удалось открыть файл: %w", err)
+	}
+	defer f.Close()
+
+	sheetName := "Фин.Факт"
+	rows, err := f.GetRows(sheetName)
+	if err != nil {
+		return nil, fmt.Errorf("не удалось прочитать лист '%s': %w", sheetName, err)
+	}
+
+	var result []ImportedFactRow
+	isDataSection := false
+	currentGroup := ""
+
+	for rowIndex, row := range rows {
+		// Номер строки для вывода ошибок (в Excel считаем с 1)
+		excelRowNum := rowIndex + 1
+
+		// Ищем начало таблицы
+		if len(row) > 1 && strings.TrimSpace(row[1]) == "Наименование" {
+			isDataSection = true
+			continue
+		}
+		if !isDataSection {
+			continue
+		}
+
+		// Пропускаем пустые строки
+		if len(row) < 2 || strings.TrimSpace(row[1]) == "" {
+			continue
+		}
+
+		// Если это заголовок группы (начинается с пробелов), запоминаем его
+		if strings.HasPrefix(row[1], "  ") {
+			currentGroup = strings.TrimSpace(row[1])
+			continue
+		}
+
+		// Парсим строку данных
+		if len(row) < 10 {
+			return nil, fmt.Errorf("ошибка в строке %d: недостаточно колонок для данных", excelRowNum)
+		}
+
+		// --- ПАРСИНГ ДАТЫ ---
+		opDate, err := parseDateSafe(row[2])
+		if err != nil {
+			// Добавляем контекст (наименование), чтобы было понятно, где искать
+			return nil, fmt.Errorf("строка %d: %w (операция: '%s')", excelRowNum, err, row[1])
+		}
+
+		delayDays := int(parseFloatSafe(row[3]))
+
+		// --- ПАРСИНГ СУММ ---
+		income := parseFloatSafe(row[5])
+		expense := parseFloatSafe(row[6])
+
+		// --- ПОДТВЕРЖДЕНИЕ ---
+		// Пустая ячейка, "нет", "no", "false" или любой другой текст = false
+		confirmed := strings.EqualFold(strings.TrimSpace(getSafeString(row, 10)), "да") ||
+			strings.EqualFold(strings.TrimSpace(getSafeString(row, 10)), "yes")
+
+		result = append(result, ImportedFactRow{
+			GroupType: currentGroup,
+			WorkKind:  strings.TrimSpace(row[0]),
+			Name:      strings.TrimSpace(row[1]),
+			OpDate:    opDate,
+			DelayDays: delayDays,
+			Income:    income,
+			Expense:   expense,
+			Note:      getSafeString(row, 8),
+			Stage:     getSafeString(row, 9),
+			Confirmed: confirmed,
+		})
+	}
+
+	return result, nil
+}
+
 func (s *BudgetService) ImportFactBatch(ctx context.Context, contractID string, lines []*models.BudgetFactLine) error {
 	// 1. Начинаем транзакцию
 	tx, err := s.repo.BeginTx(ctx) // Если у тебя нет BeginTx в репозитории, используй pool.Begin напрямую (см. ниже)
@@ -881,4 +1026,318 @@ func (s *BudgetService) ImportFactBatch(ctx context.Context, contractID string, 
 
 	// 4. Коммитим
 	return tx.Commit(ctx)
+}
+
+// =====================================================
+// Вспомогательные функции заполнения листов
+// =====================================================
+func fillFinPlanSheet(f *excelize.File, sheetName string, rows []ExcelExportRow) {
+	// 1. Ищем маркеры
+	groupRowIdx, dataRowIdx := findMarkers(f, sheetName)
+	if groupRowIdx == -1 || dataRowIdx == -1 {
+		return
+	}
+
+	// 2. Стили и формулы
+	groupStyle, _ := f.GetCellStyle(sheetName, fmt.Sprintf("B%d", groupRowIdx))
+	var dataStyles []int
+	var formulaE, formulaH string
+	for col := 1; col <= 10; col++ {
+		cellName, _ := excelize.CoordinatesToCellName(col, dataRowIdx)
+		style, _ := f.GetCellStyle(sheetName, cellName)
+		dataStyles = append(dataStyles, style)
+	}
+	formulaE, _ = f.GetCellFormula(sheetName, fmt.Sprintf("E%d", dataRowIdx))
+	formulaH, _ = f.GetCellFormula(sheetName, fmt.Sprintf("H%d", dataRowIdx))
+
+	dateStyle, _ := f.NewStyle(&excelize.Style{NumFmt: 14}) // ДД.ММ.ГГГГ
+
+	// 3. Группировка
+	grouped := make(map[string][]ExcelExportRow)
+	var groupOrder []string
+	for _, r := range rows {
+		if _, ok := grouped[r.GroupType]; !ok {
+			groupOrder = append(groupOrder, r.GroupType)
+		}
+		grouped[r.GroupType] = append(grouped[r.GroupType], r)
+	}
+
+	currentRow := groupRowIdx
+	for _, groupName := range groupOrder {
+		// Заголовок группы
+		for col := 1; col <= 10; col++ {
+			cellName, _ := excelize.CoordinatesToCellName(col, currentRow)
+			f.SetCellStyle(sheetName, cellName, cellName, groupStyle)
+			f.SetCellValue(sheetName, cellName, "")
+		}
+		f.SetCellValue(sheetName, fmt.Sprintf("B%d", currentRow), "  "+groupName)
+		currentRow++
+
+		// Строки данных
+		for _, data := range grouped[groupName] {
+			for col := 1; col <= 10; col++ {
+				cellName, _ := excelize.CoordinatesToCellName(col, currentRow)
+				f.SetCellStyle(sheetName, cellName, cellName, dataStyles[col-1])
+			}
+
+			f.SetCellValue(sheetName, fmt.Sprintf("A%d", currentRow), data.WorkKind)
+			f.SetCellValue(sheetName, fmt.Sprintf("B%d", currentRow), data.Name)
+
+			cellDateOp := fmt.Sprintf("C%d", currentRow)
+			f.SetCellValue(sheetName, cellDateOp, data.OpDate)
+			f.SetCellStyle(sheetName, cellDateOp, cellDateOp, dateStyle)
+			f.SetCellValue(sheetName, fmt.Sprintf("D%d", currentRow), data.DelayDays)
+
+			// E (Дата платежа)
+			cellDatePay := fmt.Sprintf("E%d", currentRow)
+			if formulaE != "" {
+				newFormula := strings.ReplaceAll(formulaE, fmt.Sprintf("%d", dataRowIdx), fmt.Sprintf("%d", currentRow))
+				f.SetCellFormula(sheetName, cellDatePay, newFormula)
+			} else {
+				f.SetCellValue(sheetName, cellDatePay, data.OpDate.AddDate(0, 0, data.DelayDays))
+			}
+			f.SetCellStyle(sheetName, cellDatePay, cellDatePay, dateStyle)
+
+			f.SetCellValue(sheetName, fmt.Sprintf("F%d", currentRow), data.Income)
+			f.SetCellValue(sheetName, fmt.Sprintf("G%d", currentRow), data.Expense)
+
+			// H (Баланс)
+			cellH := fmt.Sprintf("H%d", currentRow)
+			if formulaH != "" {
+				newFormula := strings.ReplaceAll(formulaH, fmt.Sprintf("%d", dataRowIdx), fmt.Sprintf("%d", currentRow))
+				f.SetCellFormula(sheetName, cellH, newFormula)
+			} else {
+				f.SetCellValue(sheetName, cellH, data.Income-data.Expense)
+			}
+
+			f.SetCellValue(sheetName, fmt.Sprintf("I%d", currentRow), data.Note)
+			f.SetCellValue(sheetName, fmt.Sprintf("J%d", currentRow), data.Stage)
+
+			currentRow++
+		}
+	}
+}
+
+func fillFinFactSheet(f *excelize.File, sheetName string, rows []ExcelFactRow) {
+	groupRowIdx, dataRowIdx := findMarkers(f, sheetName)
+	if groupRowIdx == -1 || dataRowIdx == -1 {
+		return
+	}
+
+	groupStyle, _ := f.GetCellStyle(sheetName, fmt.Sprintf("B%d", groupRowIdx))
+	var dataStyles []int
+	var formulaE, formulaH string
+	for col := 1; col <= 11; col++ { // 11 колонок для Факта (до K)
+		cellName, _ := excelize.CoordinatesToCellName(col, dataRowIdx)
+		style, _ := f.GetCellStyle(sheetName, cellName)
+		dataStyles = append(dataStyles, style)
+	}
+	formulaE, _ = f.GetCellFormula(sheetName, fmt.Sprintf("E%d", dataRowIdx))
+	formulaH, _ = f.GetCellFormula(sheetName, fmt.Sprintf("H%d", dataRowIdx))
+
+	dateStyle, _ := f.NewStyle(&excelize.Style{NumFmt: 14})
+
+	grouped := make(map[string][]ExcelFactRow)
+	var groupOrder []string
+	for _, r := range rows {
+		if _, ok := grouped[r.GroupType]; !ok {
+			groupOrder = append(groupOrder, r.GroupType)
+		}
+		grouped[r.GroupType] = append(grouped[r.GroupType], r)
+	}
+
+	currentRow := groupRowIdx
+	for _, groupName := range groupOrder {
+		for col := 1; col <= 11; col++ {
+			cellName, _ := excelize.CoordinatesToCellName(col, currentRow)
+			f.SetCellStyle(sheetName, cellName, cellName, groupStyle)
+			f.SetCellValue(sheetName, cellName, "")
+		}
+		f.SetCellValue(sheetName, fmt.Sprintf("B%d", currentRow), "  "+groupName)
+		currentRow++
+
+		for _, data := range grouped[groupName] {
+			for col := 1; col <= 11; col++ {
+				cellName, _ := excelize.CoordinatesToCellName(col, currentRow)
+				f.SetCellStyle(sheetName, cellName, cellName, dataStyles[col-1])
+			}
+
+			f.SetCellValue(sheetName, fmt.Sprintf("A%d", currentRow), data.WorkKind)
+			f.SetCellValue(sheetName, fmt.Sprintf("B%d", currentRow), data.Name)
+
+			// C (Дата операции)
+			cellC := fmt.Sprintf("C%d", currentRow)
+			// Парсим строку "02.01.2006" в time.Time для Excel
+			if t, err := time.Parse("02.01.2006", data.OpDate); err == nil {
+				f.SetCellValue(sheetName, cellC, t)
+				f.SetCellStyle(sheetName, cellC, cellC, dateStyle)
+			} else {
+				f.SetCellValue(sheetName, cellC, data.OpDate) // Если не распарсилось, пишем как есть
+			}
+
+			f.SetCellValue(sheetName, fmt.Sprintf("D%d", currentRow), data.DelayDays)
+
+			// E (Дата платежа)
+			cellE := fmt.Sprintf("E%d", currentRow)
+			if formulaE != "" {
+				newFormula := strings.ReplaceAll(formulaE, fmt.Sprintf("%d", dataRowIdx), fmt.Sprintf("%d", currentRow))
+				f.SetCellFormula(sheetName, cellE, newFormula)
+			} else {
+				if t, err := time.Parse("02.01.2006", data.OpDate); err == nil {
+					f.SetCellValue(sheetName, cellE, t.AddDate(0, 0, data.DelayDays))
+				}
+			}
+			f.SetCellStyle(sheetName, cellE, cellE, dateStyle)
+
+			f.SetCellValue(sheetName, fmt.Sprintf("F%d", currentRow), data.Income)
+			f.SetCellValue(sheetName, fmt.Sprintf("G%d", currentRow), data.Expense)
+
+			// H (Баланс)
+			cellH := fmt.Sprintf("H%d", currentRow)
+			if formulaH != "" {
+				newFormula := strings.ReplaceAll(formulaH, fmt.Sprintf("%d", dataRowIdx), fmt.Sprintf("%d", currentRow))
+				f.SetCellFormula(sheetName, cellH, newFormula)
+			} else {
+				f.SetCellValue(sheetName, cellH, data.Income-data.Expense)
+			}
+
+			f.SetCellValue(sheetName, fmt.Sprintf("I%d", currentRow), data.Note)
+			f.SetCellValue(sheetName, fmt.Sprintf("J%d", currentRow), data.Stage)
+			f.SetCellValue(sheetName, fmt.Sprintf("K%d", currentRow), data.Confirmed)
+
+			currentRow++
+		}
+	}
+}
+
+// =====================================================
+// Общие хелперы
+// =====================================================
+
+// fillHeader заполняет теги в верхней части листа
+func fillHeader(f *excelize.File, sheetName string, meta ExcelExportMeta) {
+	for r := 1; r <= 16; r++ {
+		for c := 1; c <= 10; c++ {
+			cellName, _ := excelize.CoordinatesToCellName(c, r)
+			val, err := f.GetCellValue(sheetName, cellName)
+			if err != nil || !strings.Contains(val, "{{") {
+				continue
+			}
+
+			newVal := val
+			newVal = strings.ReplaceAll(newVal, "{{ContractID}}", meta.ContractID)
+			newVal = strings.ReplaceAll(newVal, "{{ContractName}}", meta.ContractName)
+			newVal = strings.ReplaceAll(newVal, "{{ContractDate}}", meta.ContractDate)
+			newVal = strings.ReplaceAll(newVal, "{{WorkName}}", meta.WorkName)
+			newVal = strings.ReplaceAll(newVal, "{{StartDate}}", meta.StartDate.Format("02.01.2006"))
+			newVal = strings.ReplaceAll(newVal, "{{EndDate}}", meta.EndDate.Format("02.01.2006"))
+			newVal = strings.ReplaceAll(newVal, "{{DelayDays}}", fmt.Sprintf("%d", meta.DelayDays))
+			newVal = strings.ReplaceAll(newVal, "{{OverheadRate}}", fmt.Sprintf("%.0f%%", meta.OverheadRate*100))
+			newVal = strings.ReplaceAll(newVal, "{{EquipPrepayPercent}}", fmt.Sprintf("%.0f%%", meta.EquipPrepayPercent))
+			newVal = strings.ReplaceAll(newVal, "{{EquipDelayDays}}", fmt.Sprintf("%d", meta.EquipDelayDays))
+
+			if newVal != val {
+				f.SetCellValue(sheetName, cellName, newVal)
+			}
+		}
+	}
+}
+
+func findMarkers(f *excelize.File, sheetName string) (int, int) {
+	groupRowIdx := -1
+	dataRowIdx := -1
+	rows, _ := f.GetRows(sheetName)
+	for rIdx, row := range rows {
+		for _, cellValue := range row {
+			if strings.Contains(cellValue, "{{GROUP}}") {
+				groupRowIdx = rIdx + 1
+			}
+			if strings.Contains(cellValue, "{{ROW}}") {
+				dataRowIdx = rIdx + 1
+			}
+		}
+	}
+	return groupRowIdx, dataRowIdx
+}
+
+// Вспомогательные функции для безопасного парсинга
+func parseFloatSafe(s string) float64 {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+
+	// Убираем все символы, кроме цифр, минуса, точки и запятой
+	var clean strings.Builder
+	for _, r := range s {
+		if (r >= '0' && r <= '9') || r == '-' || r == '.' || r == ',' {
+			clean.WriteRune(r)
+		}
+	}
+
+	res := clean.String()
+	// Если есть и точки, и запятые (например, "1.000,50"),
+	// то запятая — это десятичный разделитель, а точки — разделители тысяч.
+	// Но чаще в русском Excel: "1 500,50" (запятая — десятичная).
+	// В Go ParseFloat ожидает точку.
+	res = strings.ReplaceAll(res, ",", ".")
+
+	// Если после замены запятой на точку получилось несколько точек (например, "1.000.000"),
+	// нужно оставить только последнюю (десятичную).
+	parts := strings.Split(res, ".")
+	if len(parts) > 2 {
+		// Все, кроме последней части, склеиваем без точек
+		integerPart := strings.Join(parts[:len(parts)-1], "")
+		res = integerPart + "." + parts[len(parts)-1]
+	}
+
+	val, _ := strconv.ParseFloat(res, 64)
+	return val
+}
+
+func getSafeString(row []string, idx int) string {
+	if idx < len(row) {
+		return strings.TrimSpace(row[idx])
+	}
+	return ""
+}
+
+func parseDateSafe(s string) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return time.Time{}, fmt.Errorf("пустая дата")
+	}
+
+	// 1. Пробуем как число (Excel-формат)
+	floatVal, errFloat := strconv.ParseFloat(s, 64)
+	if errFloat == nil {
+		t, err := excelize.ExcelDateToTime(floatVal, false)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("ошибка конвертации Excel-даты: %w", err)
+		}
+		return t, nil
+	}
+
+	// 2. Пробуем как строку (разные форматы)
+	layouts := []string{
+		"02.01.2006",       // 15.11.2026
+		"02.01.2006 15:04", // 15.11.2026 00:00
+		"2006-01-02",       // 2026-11-15
+		"2006-01-02 15:04:05",
+		"2026/11/15",
+		"02/01/2006", // 15/11/2026
+		"01/02/2006", // 11/15/2026 (US)
+		"01-02-06",   // 04-28-26 (US, короткий год)
+		"01-02-2006", // 04-28-2026
+		"02-01-06",   // 28-04-26
+	}
+
+	for _, layout := range layouts {
+		t, err := time.Parse(layout, s)
+		if err == nil {
+			return t, nil
+		}
+	}
+
+	return time.Time{}, fmt.Errorf("неверный формат даты '%s' (ожидается ДД.ММ.ГГГГ)", s)
 }

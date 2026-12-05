@@ -39,8 +39,8 @@
     </div>
 
     <div class="actions">
-        <a href="/contracts/{{ $c.ID }}/budget/fact/export" class="btn btn-primary">⬇ Экспорт в Excel</a>
-        <form id="importForm" action="/contracts/{{ .Contract.ID }}/budget/fact/import" method="post" enctype="multipart/form-data" style="display:inline-block;">
+        <a href="/contracts/{{ $c.ID }}/budget/export-all" class="btn btn-primary">⬇ Экспорт в Excel</a>
+        <form id="importForm" action="/contracts/{{ $c.ID }}/budget/fact/import" method="post" enctype="multipart/form-data" style="display:inline-block;">
             <input type="file" name="excel_file" accept=".xlsx" id="file-upload" style="display:none;">
             <button type="button" class="btn btn-ghost-dark" onclick="document.getElementById('file-upload').click();">⬆ Импорт из Excel</button>
         </form>
