@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -47,61 +49,7 @@ func NewReportsHandler(reportsSvc *services.ReportsService, contractSvc *service
 func (h *ReportsHandler) Index(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
-	f := services.ListFilter{Limit: reportsPageLimit, Offset: 0}
-
-	if v := q.Get("contract_id"); v != "" {
-		f.PrjID = &v
-	}
-	if v := q.Get("employee_id"); v != "" {
-		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
-			f.UserID = &id
-		}
-	}
-	if v := q.Get("department_id"); v != "" {
-		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
-			f.DepartmentID = &id
-		}
-	}
-	if v := q.Get("stage"); v != "" {
-		f.PrjStage = &v
-	}
-
-	if v := q.Get("work_type"); v != "" {
-		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-			f.WorkType = &n
-		}
-	}
-	if v := q.Get("work_kind"); v != "" {
-		f.WorkKind = &v
-	}
-
-	now := time.Now()
-	var from, to *time.Time
-	if v := q.Get("from"); v != "" {
-		if t, err := time.Parse(dateLayout, v); err == nil {
-			from = &t
-		}
-	}
-	if v := q.Get("to"); v != "" {
-		if t, err := time.Parse(dateLayout, v); err == nil {
-			to = &t
-		}
-	}
-	if from == nil {
-		t := time.Date(now.Year()-1, time.January, 1, 0, 0, 0, 0, time.Local)
-		from = &t
-	}
-	if to == nil {
-		t := now
-		to = &t
-	}
-	f.From, f.To = from, to
-
-	if v := q.Get("offset"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			f.Offset = n
-		}
-	}
+	f := parseFilter(q)
 
 	page, err := h.reportsSvc.List(r.Context(), f)
 	if err != nil {
@@ -126,7 +74,7 @@ func (h *ReportsHandler) Index(w http.ResponseWriter, r *http.Request) {
 	data["HasPrev"] = page.Offset > 0
 	data["PrevOffset"] = maxInt(page.Offset-page.Limit, 0)
 	data["NextOffset"] = page.Offset + page.Limit
-	data["QueryString"] = reportsQueryString(q)
+	data["QueryString"] = template.URL(reportsQueryString(q))
 
 	data["Filter"] = reportsFilterView{
 		PrjID:        f.PrjID,
@@ -253,4 +201,176 @@ func maxInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func (h *ReportsHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := parseFilter(q)
+
+	// Для экспорта выгружаем всё, без пагинации
+	f.Limit = 5000
+	f.Offset = 0
+
+	// 1. Получаем данные
+	page, err := h.reportsSvc.List(r.Context(), f)
+	if err != nil {
+		log.Printf("export reports list: %v", err)
+		http.Error(w, "Ошибка загрузки данных: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+
+	// 2. Формируем метаданные для шапки
+	var contractID, contractName, contractDate, workName string
+
+	if f.PrjID != nil {
+		contractID = *f.PrjID
+		if c, _ := h.contractSvc.GetByID(r.Context(), *f.PrjID); c != nil {
+			contractName = c.ContractNumber
+			workName = c.WorkName
+			if c.ContractDate != nil {
+				contractDate = c.ContractDate.Format("02.01.2006")
+			}
+		}
+	}
+
+	fromDate, toDate := "", ""
+	if f.From != nil {
+		fromDate = f.From.Format("02.01.2006")
+	}
+	if f.To != nil {
+		toDate = f.To.Format("02.01.2006")
+	}
+
+	// Имена фильтров (берем из справочников, чтобы в Excel были не ID, а названия)
+	dict, _ := h.reportsSvc.Dictionaries(r.Context())
+
+	empName := "Все"
+	if f.UserID != nil {
+		for _, u := range dict.Users {
+			if u.ID == *f.UserID {
+				empName = u.Longname
+				if empName == "" {
+					empName = u.Username
+				}
+				break
+			}
+		}
+	}
+
+	deptName := "Все"
+	if f.DepartmentID != nil {
+		for _, d := range dict.Departments {
+			if d.ID == *f.DepartmentID {
+				deptName = d.Name
+				break
+			}
+		}
+	}
+
+	workKind := "Все"
+	if f.WorkKind != nil {
+		workKind = *f.WorkKind
+	}
+
+	stage := "Все"
+	if f.PrjStage != nil {
+		stage = *f.PrjStage
+	}
+
+	meta := services.ReportExcelMeta{
+		ContractID:   contractID,
+		ContractName: contractName,
+		ContractDate: contractDate,
+		WorkName:     workName,
+		FromDate:     fromDate,
+		ToDate:       toDate,
+		EmployeeName: empName,
+		DeptName:     deptName,
+		WorkKind:     workKind,
+		Stage:        stage,
+	}
+
+	// 3. Генерируем Excel
+	templatePath := filepath.Join("templates_xlsx", "template_reports.xlsx")
+	file, err := h.reportsSvc.ExportToExcel(templatePath, meta, page.Rows)
+	if err != nil {
+		log.Printf("export reports excel: %v", err)
+		http.Error(w, "Ошибка генерации Excel: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer file.Close()
+
+	// 4. Отдаем пользователю
+	filename := "Рапорт.xlsx"
+	if f.PrjID != nil {
+		filename = fmt.Sprintf("%s_Рапорт.xlsx", *f.PrjID)
+	}
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	if err := file.Write(w); err != nil {
+		log.Printf("excel write: %v", err)
+	}
+}
+
+func parseFilter(q url.Values) services.ListFilter {
+	f := services.ListFilter{
+		Limit:  reportsPageLimit,
+		Offset: 0,
+	}
+
+	if v := q.Get("contract_id"); v != "" {
+		f.PrjID = &v
+	}
+	if v := q.Get("employee_id"); v != "" {
+		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
+			f.UserID = &id
+		}
+	}
+	if v := q.Get("department_id"); v != "" {
+		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
+			f.DepartmentID = &id
+		}
+	}
+	if v := q.Get("stage"); v != "" {
+		f.PrjStage = &v
+	}
+	if v := q.Get("work_type"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			f.WorkType = &n
+		}
+	}
+	if v := q.Get("work_kind"); v != "" {
+		f.WorkKind = &v
+	}
+
+	now := time.Now()
+	var from, to *time.Time
+	if v := q.Get("from"); v != "" {
+		if t, err := time.Parse(dateLayout, v); err == nil {
+			from = &t
+		}
+	}
+	if v := q.Get("to"); v != "" {
+		if t, err := time.Parse(dateLayout, v); err == nil {
+			to = &t
+		}
+	}
+	if from == nil {
+		t := time.Date(now.Year()-1, time.January, 1, 0, 0, 0, 0, time.Local)
+		from = &t
+	}
+	if to == nil {
+		t := now
+		to = &t
+	}
+	f.From, f.To = from, to
+
+	if v := q.Get("offset"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			f.Offset = n
+		}
+	}
+
+	return f
 }

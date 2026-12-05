@@ -4,7 +4,7 @@
 <div class="page-header">
     <h2>Рапорт сотрудников</h2>
     <div class="actions">
-        <span class="muted">Источник: {{ if .Reports }}отчёты получены{{ else }}нет данных за период{{ end }}</span>
+        <a href="/reports/export?{{ .QueryString }}" class="btn btn-primary">⬇ Экспорт в Excel</a>
     </div>
 </div>
 
@@ -73,6 +73,9 @@
     <button type="button" id="btn-cancel-edit" class="btn btn-ghost-dark" style="display: none;">Отмена</button>
     <span id="edit-hint" class="muted" style="display: none; font-size: 13px;">
         Выделите строки (клик / Shift+клик / Ctrl+клик) и примените массовое изменение.
+    </span>
+    <span class="muted" style="margin-left: auto; white-space: nowrap;">
+        Источник: {{ if .Reports }}отчёты получены{{ else }}нет данных за период{{ end }}
     </span>
 </div>
 

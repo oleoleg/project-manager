@@ -872,7 +872,7 @@ type ExcelFactRow struct {
 	Confirmed string // "да" или "нет"
 }
 
-type ExcelExportMeta struct {
+type ExcelExportBudgetMeta struct {
 	ContractID         string
 	ContractName       string
 	ContractDate       string // или time.Time, если нужно форматировать
@@ -902,14 +902,14 @@ type ImportedFactRow struct {
 // Главные функции генерации/импорта
 // =====================================================
 
-func GenerateFullExcel(tmplPath string, meta ExcelExportMeta, planRows []ExcelExportRow, factRows []ExcelFactRow) (*excelize.File, error) {
+func GenerateFullExcel(tmplPath string, meta ExcelExportBudgetMeta, planRows []ExcelExportRow, factRows []ExcelFactRow) (*excelize.File, error) {
 	f, err := excelize.OpenFile(tmplPath)
 	if err != nil {
 		return nil, fmt.Errorf("не удалось открыть шаблон: %w", err)
 	}
 
-	fillHeader(f, "Фин.План", meta)
-	fillHeader(f, "Фин.Факт", meta)
+	fillHeaderBudget(f, "Фин.План", meta)
+	fillHeaderBudget(f, "Фин.Факт", meta)
 
 	fillFinPlanSheet(f, "Фин.План", planRows)
 	fillFinFactSheet(f, "Фин.Факт", factRows)
@@ -1214,8 +1214,8 @@ func fillFinFactSheet(f *excelize.File, sheetName string, rows []ExcelFactRow) {
 // Общие хелперы
 // =====================================================
 
-// fillHeader заполняет теги в верхней части листа
-func fillHeader(f *excelize.File, sheetName string, meta ExcelExportMeta) {
+// fillHeaderBudget заполняет теги в верхней части листа
+func fillHeaderBudget(f *excelize.File, sheetName string, meta ExcelExportBudgetMeta) {
 	for r := 1; r <= 16; r++ {
 		for c := 1; c <= 10; c++ {
 			cellName, _ := excelize.CoordinatesToCellName(c, r)

@@ -355,6 +355,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 
 		// Рапорт сотрудников
 		r.Get("/reports", reportsH.Index)
+		r.Get("/reports/export", reportsH.ExportExcel)
 
 		// Документы
 		r.Get("/contracts/{id}/documents", docH.Index)

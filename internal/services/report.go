@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/oleoleg/project-manager/internal/clients"
 	"github.com/oleoleg/project-manager/internal/models"
+	"github.com/xuri/excelize/v2"
 )
 
 const reportDateTimeLayout = "2006-01-02T15:04:05"
@@ -543,4 +545,128 @@ func (s *ReportsService) GetFotData(ctx context.Context, contractID string, grou
 	}
 
 	return result, summary, nil
+}
+
+type ReportExcelMeta struct {
+	ContractID   string
+	ContractName string
+	ContractDate string
+	WorkName     string // Полное наименование договора
+	FromDate     string
+	ToDate       string
+	EmployeeName string
+	DeptName     string
+	WorkKind     string
+	Stage        string
+}
+
+func (s *ReportsService) ExportToExcel(tmplPath string, meta ReportExcelMeta, rows []WorklogRow) (*excelize.File, error) {
+	f, err := excelize.OpenFile(tmplPath)
+	if err != nil {
+		return nil, fmt.Errorf("не удалось открыть шаблон: %w", err)
+	}
+
+	sheetName := "Рапорт"
+	allRows, _ := f.GetRows(sheetName)
+
+	// 1. Ищем строку с {{ROW}}
+	dataRowIdx := -1
+	for rIdx, row := range allRows {
+		for _, cellValue := range row {
+			if strings.Contains(cellValue, "{{ROW}}") {
+				dataRowIdx = rIdx + 1
+				break
+			}
+		}
+		if dataRowIdx != -1 {
+			break
+		}
+	}
+
+	if dataRowIdx == -1 {
+		return nil, fmt.Errorf("в шаблоне не найден маркер {{ROW}}")
+	}
+
+	// 2. Заменяем теги в шапке (строки 1-4)
+	fillHeaderReport(f, sheetName, meta)
+
+	// 3. Запоминаем стили строки-маркера
+	var dataStyles []int
+	for col := 1; col <= 12; col++ {
+		cellName, _ := excelize.CoordinatesToCellName(col, dataRowIdx)
+		style, _ := f.GetCellStyle(sheetName, cellName)
+		dataStyles = append(dataStyles, style)
+	}
+
+	// 4. Создаем стиль для даты (формат ДД.ММ.ГГГГ без времени)
+	dateStyle, _ := f.NewStyle(&excelize.Style{NumFmt: 14})
+
+	// 5. Заполняем данные
+	for i, row := range rows {
+		currentRow := dataRowIdx + i
+
+		// Применяем стили
+		for col := 1; col <= 12; col++ {
+			cellName, _ := excelize.CoordinatesToCellName(col, currentRow)
+			f.SetCellStyle(sheetName, cellName, cellName, dataStyles[col-1])
+		}
+
+		// Записываем данные
+		// Дата (записываем как time.Time и принудительно ставим формат)
+		cellDate := fmt.Sprintf("A%d", currentRow)
+		f.SetCellValue(sheetName, cellDate, row.ReportDate)
+		f.SetCellStyle(sheetName, cellDate, cellDate, dateStyle)
+
+		f.SetCellValue(sheetName, fmt.Sprintf("B%d", currentRow), row.Weekday)
+		f.SetCellValue(sheetName, fmt.Sprintf("C%d", currentRow), row.EmployeeName)
+		f.SetCellValue(sheetName, fmt.Sprintf("D%d", currentRow), row.DepartmentName)
+
+		prjID := row.PrjID
+		if prjID == "0" {
+			prjID = "Не учтено"
+		}
+		f.SetCellValue(sheetName, fmt.Sprintf("E%d", currentRow), prjID)
+
+		f.SetCellValue(sheetName, fmt.Sprintf("F%d", currentRow), row.WorkKind)
+		f.SetCellValue(sheetName, fmt.Sprintf("G%d", currentRow), row.StageNumber)
+
+		timeStr := fmt.Sprintf("%s - %s", row.StartTime.Format("15:04"), row.EndTime.Format("15:04"))
+		f.SetCellValue(sheetName, fmt.Sprintf("H%d", currentRow), timeStr)
+
+		f.SetCellValue(sheetName, fmt.Sprintf("I%d", currentRow), row.Hours)
+		f.SetCellValue(sheetName, fmt.Sprintf("J%d", currentRow), row.Overwork)
+		f.SetCellValue(sheetName, fmt.Sprintf("K%d", currentRow), row.Place)
+		f.SetCellValue(sheetName, fmt.Sprintf("L%d", currentRow), row.Description)
+	}
+
+	return f, nil
+}
+
+// fillHeaderReport заполняет теги в верхней части листа
+func fillHeaderReport(f *excelize.File, sheetName string, meta ReportExcelMeta) {
+	for r := 1; r <= 15; r++ {
+		for c := 1; c <= 12; c++ {
+			cellName, _ := excelize.CoordinatesToCellName(c, r)
+			val, err := f.GetCellValue(sheetName, cellName)
+			if err != nil || !strings.Contains(val, "{{") {
+				continue
+			}
+
+			newVal := val
+			newVal = strings.ReplaceAll(newVal, "{{ContractID}}", meta.ContractID)
+			newVal = strings.ReplaceAll(newVal, "{{ContractName}}", meta.ContractName)
+			newVal = strings.ReplaceAll(newVal, "{{ContractDate}}", meta.ContractDate)
+			newVal = strings.ReplaceAll(newVal, "{{WorkName}}", meta.WorkName)
+			newVal = strings.ReplaceAll(newVal, "{{FromDate}}", meta.FromDate)
+			newVal = strings.ReplaceAll(newVal, "{{ToDate}}", meta.ToDate)
+			newVal = strings.ReplaceAll(newVal, "{{FilterEmployee}}", meta.EmployeeName)
+			newVal = strings.ReplaceAll(newVal, "{{FilterDept}}", meta.DeptName)
+			newVal = strings.ReplaceAll(newVal, "{{FilterWorkKind}}", meta.WorkKind)
+			newVal = strings.ReplaceAll(newVal, "{{FilterStage}}", meta.Stage)
+
+			if newVal != val {
+				f.SetCellValue(sheetName, cellName, newVal)
+			}
+		}
+	}
 }

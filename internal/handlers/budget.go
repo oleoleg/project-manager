@@ -1726,7 +1726,7 @@ func (h *BudgetHandler) ExportBudgetExcel(w http.ResponseWriter, r *http.Request
 	if contract.ContractDate != nil {
 		contractDate = contract.ContractDate.Format("02.01.2006")
 	}
-	meta := services.ExcelExportMeta{
+	meta := services.ExcelExportBudgetMeta{
 		ContractID:         contract.ID,
 		ContractName:       contract.ContractNumber,
 		ContractDate:       contractDate,
