@@ -664,7 +664,7 @@ func parseCostsFromBudgetForm(r *http.Request) []models.StageCost {
 
 	stageGUIDs := r.Form["cost_stage_guid[]"]
 	workKinds := r.Form["cost_work_kind[]"]
-	amounts := r.Form["cost_amount[]"]
+	workSale := r.Form["cost_work_sale[]"]
 	fotPlans := r.Form["cost_fot_plan[]"]
 	days := r.Form["cost_labor_days[]"]
 	rates := r.Form["cost_rate_per_day[]"]
@@ -707,7 +707,7 @@ func parseCostsFromBudgetForm(r *http.Request) []models.StageCost {
 		res = append(res, models.StageCost{
 			StageGUID:      getStr(stageGUIDs, i),
 			WorkKind:       wc,
-			Cost:           parseMoney(getStr(amounts, i)),
+			WorkSale:       parseMoney(getStr(workSale, i)),
 			FOTPlan:        parseMoney(getStr(fotPlans, i)),
 			LaborDays:      parseMoney(getStr(days, i)),
 			RatePerDay:     parseMoney(getStr(rates, i)),
@@ -1304,7 +1304,7 @@ func (h *BudgetHandler) buildFactCostsRows(ctx context.Context, contractID strin
 
 			// 1. Заполняем ПЛАН (из stagePlan)
 			if p, ok := stagePlan[wk]; ok {
-				row.PlanCost = p.Cost
+				row.PlanCost = p.WorkSale
 				row.PlanEqSale = p.EquipmentSale
 				row.PlanFOT = p.FOTPlan
 				row.PlanDays = p.LaborDays

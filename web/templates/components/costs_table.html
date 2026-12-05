@@ -121,9 +121,9 @@
                     <td></td>
                     <td>{{ $cost.WorkKind }}</td>
                     
-                    <!-- Стоимость -->
+                    <!-- Стоимость работ -->
                     <td class="num">
-                        <input type="text" name="cost_amount[]" class="money-input fact-input" value="{{ if $cost.Cost }}{{ printf "%.2f" $cost.Cost }}{{ end }}"
+                        <input type="text" name="cost_work_sale[]" class="money-input fact-input" value="{{ if $cost.WorkSale }}{{ printf "%.2f" $cost.WorkSale }}{{ end }}"
                             {{ if $.IsReadOnly }}readonly tabindex="-1" style="background: transparent; border-color: transparent;"{{ end }}>
                     </td>
                     
@@ -146,7 +146,7 @@
 
                     <!-- Коэф (всегда только чтение) -->
                     <td class="num cell-ratio">
-                        <input type="text" class="ratio-display fact-input" value="{{ if and $cost.Cost $cost.FOTPlan }}{{ printf "%.2f" (div $cost.FOTPlan $cost.Cost) }}{{ end }}" readonly tabindex="-1" style="background: transparent; border: none;">
+                        <input type="text" class="ratio-display fact-input" value="{{ if and $cost.WorkSale $cost.FOTPlan }}{{ printf "%.2f" (div $cost.FOTPlan $cost.WorkSale) }}{{ end }}" readonly tabindex="-1" style="background: transparent; border: none;">
                     </td>
 
                     <!-- Т/з, дни -->

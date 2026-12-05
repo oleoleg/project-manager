@@ -34,7 +34,7 @@
         const daysEl = row.querySelector('[name="cost_labor_days[]"], [name="cost_labor_days"]');
         const rateEl = row.querySelector('[name="cost_rate_per_day[]"], [name="cost_rate_per_day"]');
         const calcFieldInput = row.querySelector('[name="cost_calc_field[]"], [name="cost_calc_field"]');
-        const amountEl = row.querySelector('[name="cost_amount[]"], [name="cost_amount"]');
+        const workSaleEl = row.querySelector('[name="cost_work_sale[]"], [name="cost_work_sale"]');
         const ratioEl  = row.querySelector('.ratio-display');
         
         if (!calcFieldInput || !fotEl || !daysEl || !rateEl) return; 
@@ -66,10 +66,10 @@
         }
 
         // Обновляем коэффициент
-        if (ratioEl && amountEl) {
-            const amount = num(amountEl.value);
+        if (ratioEl && workSaleEl) {
+            const workSale = num(workSaleEl.value);
             const currentFot = num(fotEl.value);
-            ratioEl.value = amount > 0 ? (currentFot / amount).toFixed(2) : '';
+            ratioEl.value = workSale > 0 ? (currentFot / workSale).toFixed(2) : '';
         }
     }
 
@@ -82,7 +82,7 @@
             return { hasError: false, message: '' };
         }
 
-        const amountEl = row.querySelector('[name="cost_amount[]"]');
+        const workSaleEl = row.querySelector('[name="cost_work_sale[]"]');
         const fotEl = row.querySelector('[name="cost_fot_plan[]"]');
         const travelEl = row.querySelector('[name="cost_travel[]"]');
         const eqCostEl = row.querySelector('[name="cost_equipment_cost[]"]');
@@ -91,11 +91,11 @@
         const otherEl = row.querySelector('[name="cost_other[]"]');
         const eqSaleEl = row.querySelector('[name="cost_equipment_sale[]"]');
 
-        if (!amountEl) return { hasError: false, message: '' };
+        if (!workSaleEl) return { hasError: false, message: '' };
 
-        const amount = num(amountEl.value);
+        const workSale = num(workSaleEl.value);
         const eqSale = num(eqSaleEl ? eqSaleEl.value : 0);
-        const totalSale = amount + eqSale;
+        const totalSale = workSale + eqSale;
 
         const fot = num(fotEl ? fotEl.value : 0);
         const overheadAmount = fot * (overheadRate || 1.0);
@@ -152,9 +152,9 @@
             let totalSale = 0;
             
             rows.forEach(row => {
-                const amountEl = row.querySelector('[name="cost_amount[]"]');
+                const workSaleEl = row.querySelector('[name="cost_work_sale[]"]');
                 const eqSaleEl = row.querySelector('[name="cost_equipment_sale[]"]');
-                totalSale += num(amountEl ? amountEl.value : 0);
+                totalSale += num(workSaleEl ? workSaleEl.value : 0);
                 totalSale += num(eqSaleEl ? eqSaleEl.value : 0);
             });
 

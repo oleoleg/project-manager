@@ -113,7 +113,7 @@ func (s *BudgetService) GeneratePlan(ctx context.Context, contractID string, use
 
 	stageTotalCost := make(map[string]float64)
 	for _, c := range costs {
-		stageTotalCost[c.StageGUID] += (c.Cost + c.EquipmentSale)
+		stageTotalCost[c.StageGUID] += (c.WorkSale + c.EquipmentSale)
 	}
 
 	costsByStage := make(map[string][]models.StageCost)
@@ -195,7 +195,7 @@ func (s *BudgetService) GeneratePlan(ctx context.Context, contractID string, use
 		}
 
 		for _, c := range stageCosts {
-			rowTotalSale := c.Cost + c.EquipmentSale
+			rowTotalSale := c.WorkSale + c.EquipmentSale
 			ratio := 0.0
 			if totalCostForStage > 0 {
 				ratio = rowTotalSale / totalCostForStage

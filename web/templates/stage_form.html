@@ -187,11 +187,11 @@
                             </td>
 
                             <td>
-                                {{ $costVal := $cost.Cost }}
+                                {{ $costVal := $cost.WorkSale }}
                                 {{ if and (eq $i 0) (eq $costVal 0.0) }}
                                     {{ $costVal = $s.Cost }}
                                 {{ end }}
-                                <input type="text" name="cost_amount" class="money-input"
+                                <input type="text" name="cost_work_sale" class="money-input"
                                     value="{{ if $costVal }}{{ printf "%.2f" $costVal }}{{ end }}">
                             </td>
 
@@ -211,7 +211,7 @@
                             <!-- Коэф (только чтение) -->
                             <td class="cell-ratio col-lockable">
                                 <input type="text" class="ratio-display"
-                                    value="{{ if and $cost.Cost $cost.FOTPlan }}{{ printf "%.2f" (div $cost.FOTPlan $cost.Cost) }}{{ end }}"
+                                    value="{{ if and $cost.WorkSale $cost.FOTPlan }}{{ printf "%.2f" (div $cost.FOTPlan $cost.WorkSale) }}{{ end }}"
                                     readonly tabindex="-1">
                             </td>
 

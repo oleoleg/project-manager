@@ -85,14 +85,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 4. Обновление коэффициента и предупреждений
     function updateRowDisplay(row) {
-        const amountEl = row.querySelector('input[name="cost_amount"]');
+        const workSaleEl = row.querySelector('input[name="cost_work_sale"]');
         const fotEl = row.querySelector('input[name="cost_fot_plan"]');
         const ratioEl = row.querySelector('.ratio-display');
         
-        if (ratioEl && amountEl && fotEl) {
-            const amount = parseMoneyText(amountEl.value);
+        if (ratioEl && workSaleEl && fotEl) {
+            const workSale = parseMoneyText(workSaleEl.value);
             const fot = parseMoneyText(fotEl.value);
-            ratioEl.value = amount > 0 ? (fot / amount).toFixed(2) : '';
+            ratioEl.value = workSale > 0 ? (fot / workSale).toFixed(2) : '';
         }
         checkWarnings();
     }
@@ -106,7 +106,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         body.querySelectorAll('.cost-row').forEach(r => {
             totalSale += 
-                parseMoneyText(r.querySelector('[name="cost_amount"]').value) +
+                parseMoneyText(r.querySelector('[name="cost_work_sale"]').value) +
                 parseMoneyText(r.querySelector('[name="cost_equipment_sale"]').value);
             
             totalExpenses += 

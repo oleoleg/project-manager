@@ -845,7 +845,7 @@ html[data-theme="dark"] .tag-status-4 { background: #3a2027; color: #ff9aa5; }
 
 /* Поля в таблице затрат — точная подгонка под данные */
 .costs-table td.cell-work-kind  { min-width: 110px; }
-.costs-table td.cell-amount     { min-width: 110px; }
+.costs-table td.cell-work-sale  { min-width: 110px; }
 .costs-table td.cell-fot        { min-width: 130px; }  /* ФОТп — до десятков млн */
 .costs-table td.cell-ratio      { min-width: 60px;  }  /* Коэф — 0.00 */
 .costs-table td.cell-days       { min-width: 60px;  }  /* т/з — круглые */

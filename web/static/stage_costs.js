@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return el ? parseMoneyText(el.value) : 0;
             };
 
-            totals.sale   += getVal('cost_amount');
+            totals.sale   += getVal('cost_work_sale');
             totals.fot    += getVal('cost_fot_plan');
             totals.days   += getVal('cost_labor_days');
             totals.travel += getVal('cost_travel');
@@ -263,7 +263,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <input type="hidden" name="cost_stage_guid[]" value="${stageGUID}">
                     <td></td>
                     <td>${workKindHTML}</td>
-                    <td class="num"><input type="text" name="cost_amount[]" class="money-input fact-input"></td>
+                    <td class="num"><input type="text" name="cost_work_sale[]" class="money-input fact-input"></td>
                     
                     <!-- ФОТп (по умолчанию auto) -->
                     <td class="num cell-fot" style="position: relative;">

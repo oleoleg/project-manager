@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS stage_costs (
     guid               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     stage_guid         UUID NOT NULL REFERENCES stages(guid) ON DELETE CASCADE,
     work_kind          TEXT NOT NULL,
-    cost               NUMERIC(15,2) NOT NULL DEFAULT 0,
+    work_sale          NUMERIC(15,2) NOT NULL DEFAULT 0,
     fot_plan           NUMERIC(15,2) NOT NULL DEFAULT 0,
     labor_days         NUMERIC(10,2) NOT NULL DEFAULT 0,
     rate_per_day       NUMERIC(15,2) NOT NULL DEFAULT 0,

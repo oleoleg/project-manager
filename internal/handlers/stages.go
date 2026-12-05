@@ -314,6 +314,7 @@ func (h *StageHandler) renderFormWithError(w http.ResponseWriter, r *http.Reques
 	data["WorkKinds"] = workKinds
 	data["CostWorkKinds"] = costWorkKinds
 	data["IsNew"] = isNew
+	data["CanEdit"] = CanEditContract(r, contract)
 	data["Error"] = errMsg
 	if errMsg != "" {
 		w.WriteHeader(http.StatusBadRequest)
@@ -394,7 +395,7 @@ func parseStageCostsForm(r *http.Request) []models.StageCost {
 	_ = r.ParseForm()
 
 	workKinds := r.Form["cost_work_kind"]
-	amounts := r.Form["cost_amount"]
+	workSale := r.Form["cost_work_sale"]
 	fotPlans := r.Form["cost_fot_plan"]
 	days := r.Form["cost_labor_days"]
 	rates := r.Form["cost_rate_per_day"]
@@ -415,7 +416,7 @@ func parseStageCostsForm(r *http.Request) []models.StageCost {
 		}
 		res = append(res, models.StageCost{
 			WorkKind:       wc,
-			Cost:           parseMoneyOrZero(getSlice(amounts, i)),
+			WorkSale:       parseMoneyOrZero(getSlice(workSale, i)),
 			FOTPlan:        parseMoneyOrZero(getSlice(fotPlans, i)),
 			LaborDays:      parseMoneyOrZero(getSlice(days, i)),
 			RatePerDay:     parseMoneyOrZero(getSlice(rates, i)),
@@ -477,7 +478,7 @@ func (h *StageHandler) CostsSave(w http.ResponseWriter, r *http.Request) {
 
 	stageGUIDs := r.Form["cost_stage_guid[]"]
 	workKinds := r.Form["cost_work_kind[]"]
-	amounts := r.Form["cost_amount[]"]
+	workSale := r.Form["cost_work_sale[]"]
 	fotPlans := r.Form["cost_fot_plan[]"]
 	days := r.Form["cost_labor_days[]"]
 	rates := r.Form["cost_rate_per_day[]"]
@@ -517,9 +518,9 @@ func (h *StageHandler) CostsSave(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// (Опционально) Пропускаем пустые строки, где нет ни одной суммы
-		costAmt := parseMoney(getStr(amounts, i))
+		workSale_ := parseMoney(getStr(workSale, i))
 		eqSales_ := parseMoney(getStr(eqSales, i))
-		if costAmt == 0 && eqSales_ == 0 {
+		if workSale_ == 0 && eqSales_ == 0 {
 			// Если пользователь добавил строку, но ничего в неё не ввел, игнорируем её
 			continue
 		}
@@ -527,7 +528,7 @@ func (h *StageHandler) CostsSave(w http.ResponseWriter, r *http.Request) {
 		costsByStage[sg] = append(costsByStage[sg], models.StageCost{
 			StageGUID:      sg,
 			WorkKind:       getStr(workKinds, i),
-			Cost:           parseMoney(getStr(amounts, i)),
+			WorkSale:       parseMoney(getStr(workSale, i)),
 			FOTPlan:        parseMoney(getStr(fotPlans, i)),
 			LaborDays:      parseMoney(getStr(days, i)),
 			RatePerDay:     parseMoney(getStr(rates, i)),

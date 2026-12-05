@@ -18,7 +18,7 @@ func NewStageCostRepo(pool *pgxpool.Pool) *StageCostRepo {
 }
 
 const stageCostColumns = `
-	sc.guid, sc.stage_guid, sc.work_kind, sc.cost, sc.fot_plan, 
+	sc.guid, sc.stage_guid, sc.work_kind, sc.work_sale, sc.fot_plan, 
 	sc.labor_days, sc.rate_per_day, sc.travel_expenses,
 	sc.equipment_sale, sc.equipment_cost, sc.subcontract, sc.commission, sc.other_expenses,
 	sc.calc_field, sc.created_at, sc.updated_at
@@ -28,7 +28,7 @@ func scanStageCost(row interface {
 	Scan(dest ...any) error
 }, c *models.StageCost) error {
 	return row.Scan(
-		&c.GUID, &c.StageGUID, &c.WorkKind, &c.Cost, &c.FOTPlan,
+		&c.GUID, &c.StageGUID, &c.WorkKind, &c.WorkSale, &c.FOTPlan,
 		&c.LaborDays, &c.RatePerDay, &c.TravelExpenses,
 		&c.EquipmentSale, &c.EquipmentCost, &c.Subcontract, &c.Commission, &c.OtherExpenses,
 		&c.CalcField, &c.CreatedAt, &c.UpdatedAt,
@@ -72,12 +72,12 @@ func (r *StageCostRepo) ReplaceForStage(ctx context.Context, stageGUID string, c
 	for _, c := range costs {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO stage_costs (
-				stage_guid, work_kind, cost, fot_plan, 
+				stage_guid, work_kind, work_sale, fot_plan, 
 				labor_days, rate_per_day, travel_expenses,
 				equipment_sale, equipment_cost, subcontract, commission, other_expenses, calc_field
 			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 		`,
-			stageGUID, c.WorkKind, c.Cost, c.FOTPlan,
+			stageGUID, c.WorkKind, c.WorkSale, c.FOTPlan,
 			c.LaborDays, c.RatePerDay, c.TravelExpenses,
 			c.EquipmentSale, c.EquipmentCost, c.Subcontract, c.Commission, c.OtherExpenses, c.CalcField,
 		)

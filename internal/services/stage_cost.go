@@ -37,7 +37,7 @@ func (s *StageCostService) Validate(c *models.StageCost) error {
 	if c.WorkKind == "Комплексный" {
 		return ErrStageCostComplex
 	}
-	if c.Cost < 0 || c.FOTPlan < 0 || c.LaborDays < 0 || c.RatePerDay < 0 ||
+	if c.WorkSale < 0 || c.FOTPlan < 0 || c.LaborDays < 0 || c.RatePerDay < 0 ||
 		c.TravelExpenses < 0 || c.EquipmentSale < 0 || c.EquipmentCost < 0 ||
 		c.Subcontract < 0 || c.Commission < 0 || c.OtherExpenses < 0 {
 		return ErrStageCostNegative

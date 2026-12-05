@@ -6,7 +6,7 @@ type StageCost struct {
 	GUID           string
 	StageGUID      string
 	WorkKind       string
-	Cost           float64
+	WorkSale       float64 // было: Cost
 	FOTPlan        float64
 	LaborDays      float64
 	RatePerDay     float64
