@@ -852,3 +852,33 @@ func (s *BudgetService) PreviewSalary(ctx context.Context, contractID string) ([
 
 	return result, nil
 }
+
+func (s *BudgetService) ImportFactBatch(ctx context.Context, contractID string, lines []*models.BudgetFactLine) error {
+	// 1. Начинаем транзакцию
+	tx, err := s.repo.BeginTx(ctx) // Если у тебя нет BeginTx в репозитории, используй pool.Begin напрямую (см. ниже)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx) // Откатится, если не вызовем Commit
+
+	// 2. Удаляем старые строки факта
+	_, err = tx.Exec(ctx, `DELETE FROM budget_fact_lines WHERE contract_id = $1`, contractID)
+	if err != nil {
+		return fmt.Errorf("delete old fact: %w", err)
+	}
+
+	// 3. Вставляем новые
+	for _, l := range lines {
+		if err := s.repo.InsertFactLine(ctx, tx, l); err != nil {
+			return fmt.Errorf("insert fact line: %w", err)
+		}
+	}
+
+	// 3. Перепрвязываем к плану
+	if err := db.RelinkFactToPlan(ctx, tx, contractID); err != nil {
+		return fmt.Errorf("relink fact to plan: %w", err)
+	}
+
+	// 4. Коммитим
+	return tx.Commit(ctx)
+}

@@ -436,7 +436,9 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Post("/contracts/{id}/budget/fact/append-selected", budgetH.FactAppendSelected)
 			r.Get("/contracts/{id}/budget/fact/salary-preview", budgetH.FactAutoConfirmPreview)
 
-			r.Get("/contracts/{id}/budget/export", budgetH.ExportExcel)
+			r.Get("/contracts/{id}/budget/export", budgetH.ExportPlanExcel)
+			r.Get("/contracts/{id}/budget/fact/export", budgetH.ExportFactExcel)
+			r.Post("/contracts/{id}/budget/fact/import", budgetH.ImportFactExcel)
 
 			r.Get("/contracts/{id}/documents/new", docH.New)
 			r.Post("/contracts/{id}/documents", docH.CreateDocument)

@@ -1621,7 +1621,7 @@ func (h *BudgetHandler) FotIndex(w http.ResponseWriter, r *http.Request) {
 	RenderTemplate(w, h.tmpl, "budget_fot.html", data)
 }
 
-func (h *BudgetHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
+func (h *BudgetHandler) ExportPlanExcel(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 
 	// 1. Получаем данные договора и настроек
@@ -1632,7 +1632,7 @@ func (h *BudgetHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
 	}
 	settings, _, _ := h.svc.GetSettings(r.Context(), contractID)
 
-	// 2. Получаем строки плана (у тебя это lines из GetLatestPlan)
+	// 2. Получаем строки плана
 	// Если плана нет, можно вернуть ошибку или пустой файл.
 	_, lines, err := h.svc.GetLatestPlan(r.Context(), contractID)
 	if err != nil {
@@ -1687,9 +1687,120 @@ func (h *BudgetHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
 
 	// 5. Отдаем файл пользователю
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="FinPlan_%s.xlsx"`, contractID))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s_ФинПлан (экспорт плана).xlsx"`, contractID))
 
 	if err := f.Write(w); err != nil {
 		log.Printf("excel write: %v", err)
 	}
+}
+
+func (h *BudgetHandler) ExportFactExcel(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+
+	// 1. Получаем данные договора и настроек
+	contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
+	settings, _, _ := h.svc.GetSettings(r.Context(), contractID)
+	factLines, _ := h.svc.GetFactLines(r.Context(), contractID)
+
+	// 2. Собираем строки Факта
+	var exportRows []services.ExcelFactRow
+	for _, l := range factLines {
+		conf := "нет"
+		if l.IsConfirmed {
+			conf = "да"
+		}
+		exportRows = append(exportRows, services.ExcelFactRow{
+			GroupType: l.OperationType,
+			WorkKind:  l.WorkKind,
+			Name:      l.Name,
+			OpDate:    l.OperationDate.Format("02.01.2006"), // Передаем строкой
+			DelayDays: l.DelayDays,
+			Income:    l.FactIncome,
+			Expense:   l.FactExpense,
+			//Note:      l.Note,
+			Stage:     l.StageNumber,
+			Confirmed: conf,
+		})
+	}
+
+	// Формируем данные для шапки
+	contractDate := ""
+	if contract.ContractDate != nil { // Предполагаю, что поле опциональное
+		contractDate = contract.ContractDate.Format("02.01.2006")
+	}
+
+	// 3. Формируем данные для Excel
+	meta := services.ExcelExportMeta{
+		ContractID:         contract.ID,
+		ContractName:       contract.ContractNumber,
+		ContractDate:       contractDate,
+		WorkName:           contract.WorkName,
+		StartDate:          settings.ProjectStartDate,
+		EndDate:            *settings.ProjectEndDate, // Внимание: нужно проверить на nil!
+		DelayDays:          settings.PaymentDelayDays,
+		OverheadRate:       settings.OverheadRate,
+		EquipPrepayPercent: settings.EquipPaymentPercent, // % предоплаты
+		EquipDelayDays:     settings.EquipPaymentDelay,   // дней отсрочки
+	}
+
+	f, err := services.GenerateFactExcel("templates_xlsx/template_finplan.xlsx", meta, exportRows)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s_ФинПлан (экспорт факта).xlsx"`, contractID))
+	f.Write(w)
+}
+
+func (h *BudgetHandler) ImportFactExcel(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+
+	file, _, err := r.FormFile("excel_file")
+	if err != nil {
+		http.Error(w, "Файл не загружен", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+
+	importedRows, err := services.ImportFactExcel(file)
+	if err != nil {
+		http.Error(w, "Ошибка парсинга Excel: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if len(importedRows) == 0 {
+		http.Error(w, "В файле не найдено данных", http.StatusBadRequest)
+		return
+	}
+
+	// Собираем все строки в массив для батча
+	var linesToInsert []*models.BudgetFactLine
+	for _, row := range importedRows {
+		linesToInsert = append(linesToInsert, &models.BudgetFactLine{
+			ContractID:    contractID,
+			StageNumber:   row.Stage,
+			WorkKind:      row.WorkKind,
+			Name:          row.Name,
+			OperationDate: row.OpDate,
+			DelayDays:     row.DelayDays,
+			PaymentDate:   row.OpDate.AddDate(0, 0, row.DelayDays),
+			OperationType: row.GroupType,
+			FactIncome:    row.Income,
+			FactExpense:   row.Expense,
+			//Note:          row.Note,
+			IsConfirmed: row.Confirmed,
+		})
+	}
+
+	// Вызываем сервис
+	if err := h.svc.ImportFactBatch(r.Context(), contractID, linesToInsert); err != nil {
+		log.Printf("import fact: %v", err)
+		http.Error(w, "Ошибка импорта факта в БД: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	http.Redirect(w, r, "/contracts/"+contractID+"/budget/fact?flash=Импорт+успешно+завершен", http.StatusSeeOther)
 }

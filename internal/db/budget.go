@@ -184,7 +184,7 @@ func (r *BudgetRepo) CreateSnapshotWithLines(ctx context.Context, contractID str
 	}
 
 	// 5. Перепривязываем ФинФакт к новому плану
-	err = relinkFactToPlan(ctx, tx, contractID)
+	err = RelinkFactToPlan(ctx, tx, contractID)
 	if err != nil {
 		return "", err
 	}
@@ -291,7 +291,7 @@ func (r *BudgetRepo) RestoreFromSnapshot(ctx context.Context, contractID string,
 	}
 
 	// 5. Перепривязываем ФинФакт к новому плану
-	err = relinkFactToPlan(ctx, tx, contractID)
+	err = RelinkFactToPlan(ctx, tx, contractID)
 	if err != nil {
 		return err
 	}
@@ -1301,21 +1301,22 @@ func (r *BudgetRepo) GetPlanCostTotalsByStage(ctx context.Context, contractID st
 	return res, rows.Err()
 }
 
-// relinkFactToPlan перепривязывает строки ФинФакта к активному ФинПлану по 3 параметрам.
-func relinkFactToPlan(ctx context.Context, tx pgx.Tx, contractID string) error {
+// RelinkFactToPlan перепривязывает строки ФинФакта к активному ФинПлану по 3 параметрам.
+func RelinkFactToPlan(ctx context.Context, tx pgx.Tx, contractID string) error {
 	// Отвязываем всё
 	_, err := tx.Exec(ctx, `UPDATE budget_fact_lines SET plan_line_id = NULL WHERE contract_id = $1`, contractID)
 	if err != nil {
 		return fmt.Errorf("unlink fact lines: %w", err)
 	}
 
-	// Привязываем по 3 параметрам: Тип операции, Вид работы, Наименование
+	// Привязываем по 4 параметрам: Этап, Тип операции, Вид работы, Наименование
 	_, err = tx.Exec(ctx, `
 		UPDATE budget_fact_lines f
 		SET plan_line_id = p.id
 		FROM budget_plan_lines p
 		WHERE f.contract_id = $1
 		  AND p.contract_id = $1
+		  AND p.stage_number = f.stage_number
 		  AND p.operation_type = f.operation_type
 		  AND p.work_kind = f.work_kind
 		  AND p.name = f.name

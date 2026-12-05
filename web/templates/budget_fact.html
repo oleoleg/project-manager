@@ -5,7 +5,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="/static/budget-table-sort-fact.js"></script>
 <script src="/static/budget-fact.js"></script>
-<script src="/static/budget-fact-actions.js"></script>
+
 
 <div class="page-header">
    <div class="contract-title">
@@ -37,7 +37,15 @@
             &rarr; <a href="/contracts/{{ $c.ID }}/documents">Документы</a>
         </div>
     </div>
-    
+
+    <div class="actions">
+        <a href="/contracts/{{ $c.ID }}/budget/fact/export" class="btn btn-primary">⬇ Экспорт в Excel</a>
+        <form id="importForm" action="/contracts/{{ .Contract.ID }}/budget/fact/import" method="post" enctype="multipart/form-data" style="display:inline-block;">
+            <input type="file" name="excel_file" accept=".xlsx" id="file-upload" style="display:none;">
+            <button type="button" class="btn btn-ghost-dark" onclick="document.getElementById('file-upload').click();">⬆ Импорт из Excel</button>
+        </form>
+    </div>
+
 </div>
 
 <!-- ВКЛАДКИ -->
@@ -93,6 +101,7 @@
 </div>
 <!-- =================================================================================== -->
 
+<script src="/static/budget-fact-actions.js"></script>
 <script src="/static/budget-fact-modal.js"></script>
 {{ template "layout_footer" . }}
 {{ end }}

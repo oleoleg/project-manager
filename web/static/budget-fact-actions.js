@@ -412,3 +412,16 @@ function addNewRow(opType, event) {
     // Если старая кнопка вызывает addNewRow напрямую, передаем базовые данные
     addNewRowFromGroup(btn, { type: opType });
 }
+
+
+document.getElementById('file-upload').addEventListener('change', function() {
+if (this.files.length > 0) {
+    // Предупреждение сразу после выбора файла
+    if (confirm('ВНИМАНИЕ! Все текущие данные факта будут удалены и заменены данными из файла. Продолжить?')) {
+        document.getElementById('importForm').submit();
+    } else {
+        // Если отменили — очищаем поле, чтобы можно было выбрать тот же файл снова
+        this.value = '';
+    }
+}
+});
