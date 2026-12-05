@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -23,12 +24,27 @@ type ContractHandler struct {
 	svc       *services.ContractService
 	cpSvc     *services.CounterpartyService
 	stageSvc  *services.StageService
+	costSvc   *services.StageCostService
 	budgetSvc *services.BudgetService
 	tmpl      *template.Template
 }
 
-func NewContractHandler(svc *services.ContractService, cpSvc *services.CounterpartyService, stageSvc *services.StageService, budgetSvc *services.BudgetService, tmpl *template.Template) *ContractHandler {
-	return &ContractHandler{svc: svc, cpSvc: cpSvc, stageSvc: stageSvc, budgetSvc: budgetSvc, tmpl: tmpl}
+func NewContractHandler(
+	svc *services.ContractService,
+	cpSvc *services.CounterpartyService,
+	stageSvc *services.StageService,
+	costSvc *services.StageCostService,
+	budgetSvc *services.BudgetService,
+	tmpl *template.Template,
+) *ContractHandler {
+	return &ContractHandler{
+		svc:       svc,
+		cpSvc:     cpSvc,
+		stageSvc:  stageSvc,
+		costSvc:   costSvc,
+		budgetSvc: budgetSvc,
+		tmpl:      tmpl,
+	}
 }
 
 // ---------- List ----------
@@ -311,7 +327,7 @@ func (h *ContractHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/contracts?flash="+url.QueryEscape("Изменения сохранены"), http.StatusSeeOther)
+	http.Redirect(w, r, "/contracts/"+id+"?flash="+url.QueryEscape("Изменения сохранены"), http.StatusSeeOther)
 }
 
 // ---------- Delete ----------
@@ -494,4 +510,239 @@ func normalizeServerPath(s string) string {
 		s = trimmed
 	}
 	return s
+}
+
+func (h *ContractHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+	log.Printf("ExportExcel: contractID='%s'", contractID)
+	version := r.URL.Query().Get("version")
+	if version == "" {
+		version = "2.2" // По умолчанию
+	}
+
+	contract, err := h.svc.GetByID(r.Context(), contractID)
+	if err != nil {
+		log.Printf("ExportExcel: error GetByID: %v", err) // <-- ЛОГ
+		http.Error(w, "Ошибка БД: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if contract == nil {
+		log.Printf("ExportExcel: contract not found") // <-- ЛОГ
+		http.Error(w, "Договор не найден", http.StatusNotFound)
+		return
+	}
+
+	cp, _ := h.cpSvc.GetByID(r.Context(), contract.CounterpartyID)
+
+	// Справочники
+	typeName := ""
+	for _, t := range models.GetContractTypes() {
+		if t.Code == contract.ContractType {
+			typeName = t.Name
+			break
+		}
+	}
+
+	contractStatusName := ""
+	for _, s := range models.GetContractStatuses() {
+		if s.Code == contract.StatusCode {
+			contractStatusName = fmt.Sprintf("%d: %s", s.Code, s.Name)
+			break
+		}
+	}
+	procurementStatusName := "Не ведется"
+	if contract.ProcurementCardStatus != nil {
+		for _, s := range models.GetProcurementCardStatuses() {
+			if s.Code == *contract.ProcurementCardStatus {
+				procurementStatusName = s.Name
+				break
+			}
+		}
+	}
+
+	planScheduleStatusName := "Не отслеживать"
+	if contract.PlanScheduleStatus != nil {
+		for _, s := range models.GetTrackingStatuses() {
+			if s.Code == *contract.PlanScheduleStatus {
+				planScheduleStatusName = s.Name
+				break
+			}
+		}
+	}
+
+	finplanStatusName := "Не отслеживать"
+	if contract.FinplanStatus != nil {
+		for _, s := range models.GetTrackingStatuses() {
+			if s.Code == *contract.FinplanStatus {
+				finplanStatusName = s.Name
+				break
+			}
+		}
+	}
+	// -------------------------------------------------------------------------------
+
+	meta := services.ContractExcelMeta{
+		ContractID:            contract.ID,
+		ContractName:          contract.ContractNumber,
+		WorkName:              contract.WorkName,
+		ShortName:             contract.ShortName,
+		CounterpartyName:      cp.Name,
+		ContractType:          typeName,
+		Workshop:              contract.Workshop,
+		ExtraDetails:          contract.ExtraDetails,
+		ResponsiblePerson:     contract.ResponsiblePerson,
+		StatusCode:            contractStatusName,
+		ProcurementCardStatus: procurementStatusName,
+		PlanScheduleStatus:    planScheduleStatusName,
+		FinplanStatus:         finplanStatusName,
+	}
+
+	if contract.ContractDate != nil {
+		meta.ContractDate = contract.ContractDate.Format("02.01.2006")
+	}
+
+	// Сбор этапов (общий для обеих версий)
+	stages, _ := h.stageSvc.List(r.Context(), contractID)
+	costs, _ := h.costSvc.GetAllCostsForContract(r.Context(), contractID)
+
+	var exportRows []services.ContractStageRow
+	for _, st := range stages {
+		stageStatusName := ""
+		for _, ss := range models.GetStageStatuses() {
+			if ss.Code == st.StatusCode {
+				stageStatusName = fmt.Sprintf("%d: %s", ss.Code, ss.Name)
+				break
+			}
+		}
+
+		startDate := ""
+		if st.StartDatePlan != nil {
+			startDate = st.StartDatePlan.Format("02.01.2006")
+		}
+		closeDate := ""
+		if st.CloseDatePlan != nil {
+			closeDate = st.CloseDatePlan.Format("02.01.2006")
+		}
+
+		// Для версии 2.1 мы можем разворачивать комплексные этапы, для 2.2 — нет.
+		if version == "2.1" && st.WorkKind == "Комплексный" {
+			// Ищем затраты для комплексного этапа
+			var stageCosts []models.StageCost
+			for _, c := range costs {
+				if c.StageGUID == st.GUID {
+					stageCosts = append(stageCosts, c)
+				}
+			}
+
+			if len(stageCosts) > 0 {
+				for _, c := range stageCosts {
+					exportRows = append(exportRows, services.ContractStageRow{
+						StageNumber: st.StageNumber, StageName: st.Name,
+						Cost: st.Cost, ClosedByActs: st.ClosedByActs,
+						VATPercent: st.VATPercent / 100.0, AdvancePercent: st.AdvancePercent / 100.0,
+						StartConditions: st.StartConditions, EndConditions: st.EndConditions,
+						StartDatePlan: startDate, CloseDatePlan: closeDate,
+						ResponsiblePerson: st.ResponsiblePerson, StatusCode: stageStatusName,
+						WorkKind: c.WorkKind, Note: st.Note,
+						WorkSale: c.WorkSale, FOTPlan: c.FOTPlan, LaborDays: c.LaborDays, RatePerDay: c.RatePerDay,
+						TravelExpenses: c.TravelExpenses, EquipmentSale: c.EquipmentSale, EquipmentCost: c.EquipmentCost,
+						Subcontract: c.Subcontract, Commission: c.Commission, OtherExpenses: c.OtherExpenses,
+					})
+				}
+				continue
+			}
+		}
+
+		// Стандартная строка (для 2.2 или если нет затрат)
+		exportRows = append(exportRows, services.ContractStageRow{
+			StageNumber: st.StageNumber, StageName: st.Name,
+			Cost: st.Cost, ClosedByActs: st.ClosedByActs,
+			VATPercent: st.VATPercent / 100.0, AdvancePercent: st.AdvancePercent / 100.0,
+			StartConditions: st.StartConditions, EndConditions: st.EndConditions,
+			StartDatePlan: startDate, CloseDatePlan: closeDate,
+			ResponsiblePerson: st.ResponsiblePerson, StatusCode: stageStatusName,
+			WorkKind: st.WorkKind, Note: st.Note,
+		})
+	}
+
+	// Выбор шаблона и генерация
+	var templateName string
+	if version == "2.1" {
+		templateName = "template_contract_v2.1.xlsm"
+	} else {
+		templateName = "template_contract_v2.2.xlsm"
+	}
+
+	templatePath := filepath.Join("templates_xlsx", templateName)
+	file, err := services.GenerateContractExcel(templatePath, meta, exportRows, version)
+	if err != nil {
+		log.Printf("export contract excel: %v", err)
+		http.Error(w, "Ошибка генерации: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer file.Close()
+
+	// Имя файла: xxxx_Карточка договора v2.2.xlsm
+	filename := fmt.Sprintf("%s_Карточка договора v%s.xlsm", contractID, version)
+
+	w.Header().Set("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	if err := file.Write(w); err != nil {
+		log.Printf("excel write: %v", err)
+	}
+}
+
+// Вспомогательная функция для безопасного разыменования строк
+func derefOrEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func (h *ContractHandler) ImportExcel(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+
+	// 1. Получаем текущий договор из БД
+	contract, err := h.svc.GetByID(r.Context(), contractID)
+	if err != nil || contract == nil {
+		http.Error(w, "Договор не найден", http.StatusNotFound)
+		return
+	}
+
+	// 2. Получаем файл
+	file, _, err := r.FormFile("excel_file")
+	if err != nil {
+		http.Error(w, "Файл не загружен", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+
+	// 3. Парсим файл (этот метод нужно дописать в services)
+	meta, stages, err := services.ParseContractExcel(file)
+	if err != nil {
+		http.Error(w, "Ошибка парсинга: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	// 4. ВАЛИДАЦИЯ (Сверка)
+	if meta.ContractID != contract.ID {
+		http.Error(w, fmt.Sprintf("Несовпадение ID: в файле '%s', в системе '%s'", meta.ContractID, contract.ID), http.StatusBadRequest)
+		return
+	}
+	if meta.ContractNumber != contract.ContractNumber {
+		http.Error(w, fmt.Sprintf("Несовпадение № договора: в файле '%s', в системе '%s'", meta.ContractNumber, contract.ContractNumber), http.StatusBadRequest)
+		return
+	}
+
+	// 5. Сохранение в транзакции
+	// Передаем stages прямо в репозиторий (через сервис)
+	err = h.svc.ImportStagesWithTx(r.Context(), contract.ID, stages)
+	if err != nil {
+		log.Printf("import stages: %v", err)
+		http.Error(w, "Ошибка сохранения: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	http.Redirect(w, r, "/contracts/"+contract.ID+"?flash="+url.QueryEscape("Импорт успешно завершен"), http.StatusSeeOther)
 }

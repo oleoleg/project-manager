@@ -46,6 +46,18 @@
             <a href="pm-agent://open?path={{ $c.ProjectURL | urlquery }}" class="btn btn-sm" title="Открыть папку проекта в проводнике">📁 Открыть папку</a>
         {{ end }}
         <a href="/reports?contract_id={{ $c.ID }}" class="btn btn-sm" title="Рапорт сотрудников по этому договору">📊 Рапорт</a>
+       
+        <!-- Кнопка Экспорта (открывает модалку) -->
+        <button type="button" class="btn btn-sm" onclick="openExportModal()" title="Скачать карточку договора в Excel">
+            ⬇ Экспорт в Excel
+        </button>
+
+        <!-- Кнопка Импорта (скрытый input для файла) -->
+        <form id="import-contract-form" action="/contracts/{{ $c.ID }}/import" method="post" enctype="multipart/form-data" style="display:inline-block; margin:0;">
+            <input type="file" name="excel_file" id="import-contract-file" accept=".xlsm" style="display:none;">
+            <button type="button" class="btn btn-sm" onclick="document.getElementById('import-contract-file').click();" title="Загрузить карточку из Excel">⬆ Импорт</button>
+        </form>
+
         <div class="vat-toggle">
             <a href="/contracts/{{ $c.ID }}?vat=without&stages={{ $curStages }}&costs={{ $curCosts }}"
                class="btn btn-sm {{ if ne $vatMode "with" }}active{{ end }}">Без НДС</a>
@@ -288,7 +300,37 @@
 
 <p><a href="/contracts">← К списку</a></p>
 
+<!-- Модалка экспорта в Excel -->
+<div class="modal-backdrop" id="export-modal" style="display: none; z-index: 9999;">
+    <div class="modal" style="max-width: 400px; width: 90%;">
+        <header class="modal-header">
+            <h3>Экспорт карточки договора</h3>
+            <button type="button" class="modal-close" onclick="closeExportModal()">×</button>
+        </header>
+        <div class="modal-body">
+            <p class="muted" style="margin-bottom: 15px;">Выберите версию шаблона:</p>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <!-- Добавили onclick -->
+                <a href="/contracts/{{ $c.ID }}/export?version=2.2" 
+                   onclick="closeExportModal()" 
+                   class="btn btn-primary" style="text-align: left; padding: 12px;">
+                    <strong>Версия 2.2</strong> (Без затрат)
+                </a>
+                <!-- Добавили onclick -->
+                <a href="/contracts/{{ $c.ID }}/export?version=2.1" 
+                   onclick="closeExportModal()" 
+                   class="btn" style="text-align: left; padding: 12px; background: var(--surface-soft);">
+                    <strong>Версия 2.1</strong> (С затратами)
+                </a>
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button type="button" class="btn" onclick="closeExportModal()">Отмена</button>
+        </div>
+    </div>
+</div>
 
+<script src="/static/contracts.js"></script>
 
 {{ template "layout_footer" . }}
 {{ end }}

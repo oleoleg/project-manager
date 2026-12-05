@@ -284,7 +284,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	dashH := handlers.NewDashboardHandler(tmpl)
 	settingsH := handlers.NewSettingsHandler(userSvc, tmpl)
 	counterpartyH := handlers.NewCounterpartyHandler(counterpartySvc, tmpl)
-	contractH := handlers.NewContractHandler(contractSvc, counterpartySvc, stageSvc, budgetSvc, tmpl)
+	contractH := handlers.NewContractHandler(contractSvc, counterpartySvc, stageSvc, stageCostSvc, budgetSvc, tmpl)
 	stageH := handlers.NewStageHandler(stageSvc, stageCostSvc, contractSvc, counterpartySvc, actSvc, budgetSvc, tmpl)
 	adminUserH := handlers.NewAdminUserHandler(userSvc, tmpl)
 	actH := handlers.NewActHandler(actSvc, stageSvc, contractSvc, tmpl)
@@ -337,6 +337,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 
 		r.Get("/contracts", contractH.List)
 		r.Get("/contracts/{id}", contractH.Show)
+		r.Get("/contracts/{id}/export", contractH.ExportExcel)
 		r.Get("/contracts/{id}/open-folder", contractH.OpenFolder)
 		r.Get("/contracts/{id}/stages", stageH.List)
 
@@ -397,6 +398,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			})
 			r.Get("/contracts/{id}/edit", contractH.Edit)
 			r.Post("/contracts/{id}", contractH.Update)
+			r.Post("/contracts/{id}/import", contractH.ImportExcel)
 
 			r.Post("/contracts/{id}/stages", stageH.Create)
 			r.Post("/contracts/{id}/stages/{guid}", stageH.Update)
