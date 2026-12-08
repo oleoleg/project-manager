@@ -583,7 +583,7 @@ func (h *ContractHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
 
 	meta := services.ContractExcelMeta{
 		ContractID:            contract.ID,
-		ContractName:          contract.ContractNumber,
+		ContractNumber:        contract.ContractNumber,
 		WorkName:              contract.WorkName,
 		ShortName:             contract.ShortName,
 		CounterpartyName:      cp.Name,
@@ -718,14 +718,14 @@ func (h *ContractHandler) ImportExcel(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	// 3. Парсим файл (этот метод нужно дописать в services)
+	// 3. Парсим файл
 	meta, stages, err := services.ParseContractExcel(file)
 	if err != nil {
 		http.Error(w, "Ошибка парсинга: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	// 4. ВАЛИДАЦИЯ (Сверка)
+	// 4. ВАЛИДАЦИЯ (Сверка ID и Номера)
 	if meta.ContractID != contract.ID {
 		http.Error(w, fmt.Sprintf("Несовпадение ID: в файле '%s', в системе '%s'", meta.ContractID, contract.ID), http.StatusBadRequest)
 		return
@@ -735,11 +735,42 @@ func (h *ContractHandler) ImportExcel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 5. Сохранение в транзакции
-	// Передаем stages прямо в репозиторий (через сервис)
-	err = h.svc.ImportStagesWithTx(r.Context(), contract.ID, stages)
+	// 5. Обновляем поля договора из файла
+	// (Наименование, Цех, Доп.реквизиты, Статус, Имя краткое)
+	contract.WorkName = meta.WorkName
+	contract.Workshop = meta.Workshop
+	contract.ExtraDetails = meta.ExtraDetails
+	contract.ShortName = meta.ShortName
+	contract.ResponsiblePerson = meta.ResponsiblePerson
+
+	// Статус договора: "1: В работе" -> 1
+	if code, err := strconv.Atoi(strings.Split(meta.StatusCode, ":")[0]); err == nil {
+		contract.StatusCode = int16(code)
+	}
+
+	// Статусы карты закупки / плана / факта
+	// Нам нужно найти их коды по текстовому названию
+	for _, s := range models.GetProcurementCardStatuses() {
+		if s.Name == meta.ProcurementCardStatus {
+			contract.ProcurementCardStatus = &s.Code
+			break
+		}
+	}
+	for _, s := range models.GetTrackingStatuses() {
+		if s.Name == meta.PlanScheduleStatus {
+			contract.PlanScheduleStatus = &s.Code
+			break
+		}
+		if s.Name == meta.FinplanStatus {
+			contract.FinplanStatus = &s.Code
+			break
+		}
+	}
+
+	// 6. Сохраняем всё в транзакции
+	err = h.svc.UpdateFromImport(r.Context(), contract, stages)
 	if err != nil {
-		log.Printf("import stages: %v", err)
+		log.Printf("import contract: %v", err)
 		http.Error(w, "Ошибка сохранения: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

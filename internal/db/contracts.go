@@ -355,3 +355,73 @@ func (r *ContractRepo) ImportFromExcel(ctx context.Context, contractID string, s
 
 	return tx.Commit(ctx)
 }
+
+func (r *ContractRepo) UpdateFromImport(ctx context.Context, c *models.Contract, stages []ImportStageData) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	// 1. Обновляем сам договор
+	_, err = tx.Exec(ctx, `
+		UPDATE contracts SET
+			contract_number = $2, contract_date = $3, work_name = $4, responsible_person = $5,
+			status_code = $6, counterparty_id = $7, workshop = $8, project_url = $9,
+			procurement_card_status = $10, extra_details = $11, finplan_status = $12,
+			plan_schedule_status = $13, short_name = $14, contract_type = $15,
+			updated_at = NOW()
+		WHERE id = $1
+	`,
+		c.ID, c.ContractNumber, c.ContractDate, c.WorkName, c.ResponsiblePerson,
+		c.StatusCode, c.CounterpartyID, c.Workshop, c.ProjectURL,
+		c.ProcurementCardStatus, c.ExtraDetails, c.FinplanStatus, c.PlanScheduleStatus,
+		c.ShortName, c.ContractType,
+	)
+	if err != nil {
+		return fmt.Errorf("update contract: %w", err)
+	}
+
+	// 2. Удаляем старые этапы (CASCADE удалит stage_costs)
+	_, err = tx.Exec(ctx, `DELETE FROM stages WHERE contract_id = $1`, c.ID)
+	if err != nil {
+		return fmt.Errorf("delete old stages: %w", err)
+	}
+
+	// 3. Вставляем новые этапы и затраты
+	for _, s := range stages {
+		var stageGUID string
+		err = tx.QueryRow(ctx, `
+			INSERT INTO stages (
+				contract_id, stage_number, name, cost, closed_by_acts, 
+				vat_percent, advance_percent, start_conditions, end_conditions,
+				start_date_plan, close_date_plan, responsible_person, status_code, work_kind, note
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+			RETURNING guid
+		`,
+			c.ID, s.StageNumber, s.StageName, s.Cost, s.ClosedByActs,
+			s.VATPercent, s.AdvancePercent, s.StartConditions, s.EndConditions,
+			s.StartDatePlan, s.CloseDatePlan, s.ResponsiblePerson, s.StatusCode, s.WorkKind, s.Note,
+		).Scan(&stageGUID)
+		if err != nil {
+			return fmt.Errorf("insert stage %s: %w", s.StageNumber, err)
+		}
+
+		// Вставляем затраты
+		_, err = tx.Exec(ctx, `
+			INSERT INTO stage_costs (
+				stage_guid, work_kind, work_sale, fot_plan, labor_days, rate_per_day,
+				travel_expenses, equipment_sale, equipment_cost, subcontract, commission, other_expenses, calc_field
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		`,
+			stageGUID, s.WorkKind, s.WorkSale, s.FOTPlan, s.LaborDays, s.RatePerDay,
+			s.TravelExpenses, s.EquipmentSale, s.EquipmentCost, s.Subcontract, s.Commission, s.OtherExpenses,
+			"", // CalcField
+		)
+		if err != nil {
+			return fmt.Errorf("insert stage cost for %s: %w", s.StageNumber, err)
+		}
+	}
+
+	return tx.Commit(ctx)
+}

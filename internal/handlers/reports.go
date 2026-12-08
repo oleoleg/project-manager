@@ -220,12 +220,12 @@ func (h *ReportsHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 2. Формируем метаданные для шапки
-	var contractID, contractName, contractDate, workName string
+	var contractID, contractNumber, contractDate, workName string
 
 	if f.PrjID != nil {
 		contractID = *f.PrjID
 		if c, _ := h.contractSvc.GetByID(r.Context(), *f.PrjID); c != nil {
-			contractName = c.ContractNumber
+			contractNumber = c.ContractNumber
 			workName = c.WorkName
 			if c.ContractDate != nil {
 				contractDate = c.ContractDate.Format("02.01.2006")
@@ -278,16 +278,16 @@ func (h *ReportsHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	meta := services.ReportExcelMeta{
-		ContractID:   contractID,
-		ContractName: contractName,
-		ContractDate: contractDate,
-		WorkName:     workName,
-		FromDate:     fromDate,
-		ToDate:       toDate,
-		EmployeeName: empName,
-		DeptName:     deptName,
-		WorkKind:     workKind,
-		Stage:        stage,
+		ContractID:     contractID,
+		ContractNumber: contractNumber,
+		ContractDate:   contractDate,
+		WorkName:       workName,
+		FromDate:       fromDate,
+		ToDate:         toDate,
+		EmployeeName:   empName,
+		DeptName:       deptName,
+		WorkKind:       workKind,
+		Stage:          stage,
 	}
 
 	// 3. Генерируем Excel

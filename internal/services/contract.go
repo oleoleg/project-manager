@@ -150,7 +150,7 @@ type ContractStageRow struct {
 
 type ContractExcelMeta struct {
 	ContractID            string
-	ContractName          string
+	ContractNumber        string
 	ContractDate          string
 	StatusCode            string
 	WorkName              string
@@ -173,7 +173,7 @@ func fillContractMainSheet(f *excelize.File, sheetName string, meta ContractExce
 			if strings.Contains(val, "{{") {
 				newVal := val
 				newVal = strings.ReplaceAll(newVal, "{{ContractID}}", meta.ContractID)
-				newVal = strings.ReplaceAll(newVal, "{{ContractName}}", meta.ContractName)
+				newVal = strings.ReplaceAll(newVal, "{{ContractNumber}}", meta.ContractNumber)
 				newVal = strings.ReplaceAll(newVal, "{{ContractDate}}", meta.ContractDate)
 				newVal = strings.ReplaceAll(newVal, "{{StatusCode}}", meta.StatusCode)
 				newVal = strings.ReplaceAll(newVal, "{{WorkName}}", meta.WorkName)
@@ -304,12 +304,21 @@ func GenerateContractExcel(tmplPath string, meta ContractExcelMeta, stageRows []
 
 // ContractImportMeta — данные из шапки и Config
 type ContractImportMeta struct {
-	Version          string
-	ContractID       string
-	ContractNumber   string
-	ContractDate     string
-	ContractType     string // Код (мы сверим с БД)
-	CounterpartyName string
+	Version               string
+	ContractID            string // Код (мы сверим с БД)
+	ContractNumber        string // Код (мы сверим с БД)
+	ContractDate          string // Код (мы сверим с БД)
+	ContractType          string // Код (мы сверим с БД)
+	CounterpartyName      string
+	StatusCode            string
+	WorkName              string
+	ShortName             string
+	Workshop              string
+	ExtraDetails          string
+	ProcurementCardStatus string
+	ResponsiblePerson     string
+	PlanScheduleStatus    string
+	FinplanStatus         string
 }
 
 func ParseContractExcel(file io.Reader) (*ContractImportMeta, []db.ImportStageData, error) {
@@ -330,22 +339,15 @@ func ParseContractExcel(file io.Reader) (*ContractImportMeta, []db.ImportStageDa
 	}
 
 	// 2. Читаем шапку (используя именованные диапазоны)
-	// Сначала получаем все именованные диапазоны
 	definedNames := f.GetDefinedName()
-
 	getNamedValue := func(name string) string {
 		for _, dn := range definedNames {
-			// Ищем совпадение по имени (регистрозависимо)
 			if dn.Name == name {
-				// dn.RefersTo имеет формат "Основное!$C$3"
-				// Отрезаем имя листа
 				ref := dn.RefersTo
 				if idx := strings.LastIndex(ref, "!"); idx != -1 {
 					ref = ref[idx+1:]
 				}
-				// Убираем символы $ для получения адреса ячейки
 				ref = strings.ReplaceAll(ref, "$", "")
-
 				val, _ := f.GetCellValue("Основное", ref)
 				return strings.TrimSpace(val)
 			}
@@ -353,104 +355,138 @@ func ParseContractExcel(file io.Reader) (*ContractImportMeta, []db.ImportStageDa
 		return ""
 	}
 
-	// Читаем основные поля по именам (как на твоем скриншоте)
 	meta.ContractID = getNamedValue("pID")
 	meta.ContractNumber = getNamedValue("p№")
 	meta.ContractDate = getNamedValue("pДействует_от")
 	meta.CounterpartyName = getNamedValue("pКонтрагент")
 	meta.ContractType = getNamedValue("pВидДоговора")
+	meta.StatusCode = getNamedValue("pСтатус")
+	meta.WorkName = getNamedValue("pНаименование")
+	meta.ShortName = getNamedValue("pИмя_краткое")
+	meta.Workshop = getNamedValue("pОбъект")
+	meta.ExtraDetails = getNamedValue("pДоп_реквезиты")
+	meta.ProcurementCardStatus = getNamedValue("pСтатусКарты")
+	meta.ResponsiblePerson = getNamedValue("pОтв_лицо")
+	meta.PlanScheduleStatus = getNamedValue("pСтатусПланГрафика")
+	meta.FinplanStatus = getNamedValue("pСтатусФинплана")
 
 	// 3. Читаем этапы
-	stageRows, _ := f.GetRows("Этапы")
-	// Ищем шапку (где "№ этапа")
-	headerIdx := -1
-	for i, row := range stageRows {
-		if len(row) > 0 && strings.TrimSpace(row[0]) == "№ этапа" {
-			headerIdx = i
+	sheetName := "Этапы"
+
+	// Ищем строку с шапкой (где "№ этапа" в колонке A)
+	headerRow := -1
+	for i := 1; i <= 30; i++ {
+		cellName, _ := excelize.CoordinatesToCellName(1, i)
+		val, _ := f.GetCellValue(sheetName, cellName, excelize.Options{RawCellValue: true})
+		if strings.TrimSpace(val) == "№ этапа" {
+			headerRow = i
 			break
 		}
 	}
-	if headerIdx == -1 {
-		return nil, nil, fmt.Errorf("не найдена шапка таблицы этапов")
+
+	if headerRow == -1 {
+		return nil, nil, fmt.Errorf("не найдена шапка таблицы этапов (строка с '№ этапа')")
 	}
 
 	var stages []db.ImportStageData
-	for i := headerIdx + 1; i < len(stageRows); i++ {
-		row := stageRows[i]
-		if len(row) < 3 || strings.TrimSpace(row[0]) == "" {
-			continue // Пустая строка или конец таблицы
+
+	// Читаем строки начиная со следующей после шапки
+	for r := headerRow + 1; r <= headerRow+500; r++ {
+		// Читаем номер этапа (колонка A)
+		cellA, _ := excelize.CoordinatesToCellName(1, r)
+		stageNumRaw, _ := f.GetCellValue(sheetName, cellA, excelize.Options{RawCellValue: true})
+
+		// Если номер пустой — достигли конца таблицы
+		if strings.TrimSpace(stageNumRaw) == "" {
+			break
 		}
 
 		st := db.ImportStageData{}
-		st.StageNumber = strings.TrimSpace(row[0])
-		st.StageName = strings.TrimSpace(row[1])
-		st.Cost = parseFloatSafe(getSafeString(row, 2))
-		st.ClosedByActs = parseFloatSafe(getSafeString(row, 3))
+		st.StageNumber = strings.TrimSpace(stageNumRaw)
 
-		// --- ОБРАБОТКА ВЕРСИЙ ---
+		// Вспомогательная функция для получения СЫРОГО значения (без форматирования)
+		getRaw := func(col int) string {
+			cellName, _ := excelize.CoordinatesToCellName(col, r)
+			val, _ := f.GetCellValue(sheetName, cellName, excelize.Options{RawCellValue: true})
+			return strings.TrimSpace(val)
+		}
+
+		// Общие поля (A-N)
+		st.StageName = getRaw(2)                    // B
+		st.Cost = parseFloatSafe(getRaw(3))         // C
+		st.ClosedByActs = parseFloatSafe(getRaw(4)) // D
+
 		if meta.Version == "2.2" || meta.Version == "2.1" {
-			// Версии 2.x
-			st.VATPercent = parseFloatSafe(getSafeString(row, 4))
-			st.AdvancePercent = parseFloatSafe(getSafeString(row, 5))
-			st.StartConditions = getSafeString(row, 6)
-			st.EndConditions = getSafeString(row, 7)
-			// Парсинг дат (строки -> *time.Time)
-			startDateStr := getSafeString(row, 8)
-			if startDateStr != "" {
-				if t, err := parseDateSafe(startDateStr); err == nil {
-					st.StartDatePlan = &t
+			st.VATPercent = parseFloatSafe(getRaw(5))     // E
+			st.AdvancePercent = parseFloatSafe(getRaw(6)) // F
+			st.StartConditions = getRaw(7)                // G
+			st.EndConditions = getRaw(8)                  // H
+
+			// --- ПАРСИНГ ДАТЫ (I) ---
+			closeDateRaw := getRaw(9)
+			if closeDateRaw != "" {
+				// Пытаемся распарсить как число (Excel Date)
+				if fVal, err := strconv.ParseFloat(closeDateRaw, 64); err == nil {
+					if t, err := excelize.ExcelDateToTime(fVal, false); err == nil {
+						st.CloseDatePlan = &t
+					}
+				} else {
+					// Если это текст, пробуем parseDateSafe
+					if t, err := parseDateSafe(closeDateRaw); err == nil {
+						st.CloseDatePlan = &t
+					}
 				}
 			}
-			closeDateStr := getSafeString(row, 9)
-			if closeDateStr != "" {
-				if t, err := parseDateSafe(closeDateStr); err == nil {
-					st.CloseDatePlan = &t
-				}
-			}
-			st.ResponsiblePerson = getSafeString(row, 10)
-			statusStr := getSafeString(row, 11) // "1: в работе"
-			st.StatusCode = parseStatusCode(statusStr)
-			st.WorkKind = getSafeString(row, 12)
-			st.Note = getSafeString(row, 13)
+
+			st.ResponsiblePerson = getRaw(10)           // J
+			st.StatusCode = parseStatusCode(getRaw(11)) // K
+			st.WorkKind = getRaw(12)                    // L
+			st.Note = getRaw(13)                        // M
 
 			if meta.Version == "2.1" {
-				st.WorkSale = parseFloatSafe(getSafeString(row, 14))
-				st.FOTPlan = parseFloatSafe(getSafeString(row, 15))
-				// Коэф пропускаем (16)
-				st.LaborDays = parseFloatSafe(getSafeString(row, 17))
-				st.RatePerDay = parseFloatSafe(getSafeString(row, 18))
-				st.TravelExpenses = parseFloatSafe(getSafeString(row, 19))
-				st.EquipmentSale = parseFloatSafe(getSafeString(row, 20))
-				st.EquipmentCost = parseFloatSafe(getSafeString(row, 21))
-				st.Subcontract = parseFloatSafe(getSafeString(row, 22))
-				st.Commission = parseFloatSafe(getSafeString(row, 23))
-				st.OtherExpenses = parseFloatSafe(getSafeString(row, 24))
+				// --- ЗАТРАТЫ (v2.1) ---
+				// N=14 (Стоимость работ), O=15 (коэф), P=16 (т/з), Q=17 (ФОТп), R=18 (Ставка)
+				st.WorkSale = parseFloatSafe(getRaw(14))   // N
+				st.LaborDays = parseFloatSafe(getRaw(16))  // P
+				st.FOTPlan = parseFloatSafe(getRaw(17))    // Q
+				st.RatePerDay = parseFloatSafe(getRaw(18)) // R
+
+				st.TravelExpenses = parseFloatSafe(getRaw(19)) // S
+				st.EquipmentSale = parseFloatSafe(getRaw(20))  // T
+				st.EquipmentCost = parseFloatSafe(getRaw(21))  // U
+				st.Subcontract = parseFloatSafe(getRaw(22))    // V
+				st.Commission = parseFloatSafe(getRaw(23))     // W
+				st.OtherExpenses = parseFloatSafe(getRaw(24))  // X
 			}
 		} else {
 			// Версия 1.x (или старее)
-			st.StartConditions = ""                  // Нет в старых версиях
-			st.EndConditions = getSafeString(row, 6) // Сдвиг колонок
-			// Парсинг даты закрытия
-			closeDateStr := getSafeString(row, 7)
-			if closeDateStr != "" {
-				if t, err := parseDateSafe(closeDateStr); err == nil {
-					st.CloseDatePlan = &t
+			// В старых версиях нет колонок "Условия начала", сдвиг
+			st.StartConditions = ""
+			st.EndConditions = getRaw(7) // G
+
+			// Дата закрытия (H)
+			closeDateRaw := getRaw(8)
+			if closeDateRaw != "" {
+				if fVal, err := strconv.ParseFloat(closeDateRaw, 64); err == nil {
+					if t, err := excelize.ExcelDateToTime(fVal, false); err == nil {
+						st.CloseDatePlan = &t
+					}
 				}
 			}
-			st.ResponsiblePerson = getSafeString(row, 8)
-			st.StatusCode = parseStatusCode(getSafeString(row, 9))
 
-			st.WorkKind = "Комплексный" // В старых версиях не было разбивки
-			st.Note = getSafeString(row, 10)
+			st.ResponsiblePerson = getRaw(9)            // I
+			st.StatusCode = parseStatusCode(getRaw(10)) // J
+			st.WorkKind = "Комплексный"
+			st.Note = getRaw(11) // K
 
-			// НДС считался в сумме (уже с 20%). Ставим  20%
+			// НДС считался в сумме (уже с 20%). Ставим 20%.
 			st.VATPercent = 20.0
 			st.AdvancePercent = 0.0
 		}
 
-		// В цикле парсинга этапов
-		log.Printf("Stage %s: WorkSale raw='%s', FOTPlan raw='%s'",
-			st.StageNumber, getSafeString(row, 14), getSafeString(row, 15))
+		// Логирование для проверки (можно убрать позже)
+		log.Printf("Stage %s: Cost=%.2f, WorkSale=%.2f, FOTPlan=%.2f, CloseDate=%v",
+			st.StageNumber, st.Cost, st.WorkSale, st.FOTPlan, st.CloseDatePlan)
 
 		stages = append(stages, st)
 	}
@@ -471,4 +507,8 @@ func parseStatusCode(s string) int16 {
 
 func (s *ContractService) ImportStagesWithTx(ctx context.Context, contractID string, stages []db.ImportStageData) error {
 	return s.repo.ImportFromExcel(ctx, contractID, stages)
+}
+
+func (s *ContractService) UpdateFromImport(ctx context.Context, contract *models.Contract, stages []db.ImportStageData) error {
+	return s.repo.UpdateFromImport(ctx, contract, stages)
 }

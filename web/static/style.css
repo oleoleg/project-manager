@@ -341,7 +341,7 @@ a { color: var(--accent); }
     margin-bottom: 20px; gap: 16px;
 }
 .page-header h2 { font-size: 22px; }
-.page-header .actions { display: flex; gap: 8px; }
+.page-header .actions { display: flex; gap: 8px; flex-shrink: 0;}
 
 /* Search */
 .search-form {
@@ -518,6 +518,13 @@ a { color: var(--accent); }
     font-size: 14px;
     color: var(--text-mid);
     margin-top: 4px;
+        display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;       /* Ограничиваем максимум 2 строками */
+    overflow: hidden;            /* Прячем всё, что не влезло */
+    
+    line-height: 1.4;            /* Фиксируем высоту одной строки */
+    min-height: 2.8em;           /* Резервируем место минимум под 2 строки (1.4 * 2) */
 }
 .contract-subtitle a { color: var(--accent); text-decoration: none; }
 .contract-subtitle a:hover { text-decoration: underline; }
@@ -1454,6 +1461,7 @@ textarea.fact-input {
     height: 36px;
     display: inline-flex;
     align-items: center;
+    white-space: nowrap;
 }
 
 /* Подсветка строк с превышением себестоимости над продажей */

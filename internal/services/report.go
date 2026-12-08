@@ -548,16 +548,16 @@ func (s *ReportsService) GetFotData(ctx context.Context, contractID string, grou
 }
 
 type ReportExcelMeta struct {
-	ContractID   string
-	ContractName string
-	ContractDate string
-	WorkName     string // Полное наименование договора
-	FromDate     string
-	ToDate       string
-	EmployeeName string
-	DeptName     string
-	WorkKind     string
-	Stage        string
+	ContractID     string
+	ContractNumber string
+	ContractDate   string
+	WorkName       string // Полное наименование договора
+	FromDate       string
+	ToDate         string
+	EmployeeName   string
+	DeptName       string
+	WorkKind       string
+	Stage          string
 }
 
 func (s *ReportsService) ExportToExcel(tmplPath string, meta ReportExcelMeta, rows []WorklogRow) (*excelize.File, error) {
@@ -654,7 +654,7 @@ func fillHeaderReport(f *excelize.File, sheetName string, meta ReportExcelMeta) 
 
 			newVal := val
 			newVal = strings.ReplaceAll(newVal, "{{ContractID}}", meta.ContractID)
-			newVal = strings.ReplaceAll(newVal, "{{ContractName}}", meta.ContractName)
+			newVal = strings.ReplaceAll(newVal, "{{ContractNumber}}", meta.ContractNumber)
 			newVal = strings.ReplaceAll(newVal, "{{ContractDate}}", meta.ContractDate)
 			newVal = strings.ReplaceAll(newVal, "{{WorkName}}", meta.WorkName)
 			newVal = strings.ReplaceAll(newVal, "{{FromDate}}", meta.FromDate)
