@@ -277,6 +277,7 @@ func (r *ContractRepo) GetResponsibleUserID(ctx context.Context, contractID stri
 }
 
 type ImportStageData struct {
+	RowOrder          int
 	StageNumber       string
 	StageName         string
 	Cost              float64
@@ -323,13 +324,13 @@ func (r *ContractRepo) ImportFromExcel(ctx context.Context, contractID string, s
 		var stageGUID string
 		err = tx.QueryRow(ctx, `
 			INSERT INTO stages (
-				contract_id, stage_number, name, cost, closed_by_acts, 
+				contract_id, row_order, stage_number, name, cost, closed_by_acts, 
 				vat_percent, advance_percent, start_conditions, end_conditions,
 				start_date_plan, close_date_plan, responsible_person, status_code, work_kind, note
-			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
 			RETURNING guid
 		`,
-			contractID, s.StageNumber, s.StageName, s.Cost, s.ClosedByActs,
+			contractID, s.RowOrder, s.StageNumber, s.StageName, s.Cost, s.ClosedByActs,
 			s.VATPercent, s.AdvancePercent, s.StartConditions, s.EndConditions,
 			s.StartDatePlan, s.CloseDatePlan, s.ResponsiblePerson, s.StatusCode, s.WorkKind, s.Note,
 		).Scan(&stageGUID)
@@ -393,13 +394,13 @@ func (r *ContractRepo) UpdateFromImport(ctx context.Context, c *models.Contract,
 		var stageGUID string
 		err = tx.QueryRow(ctx, `
 			INSERT INTO stages (
-				contract_id, stage_number, name, cost, closed_by_acts, 
+				contract_id, row_order, stage_number, name, cost, closed_by_acts, 
 				vat_percent, advance_percent, start_conditions, end_conditions,
 				start_date_plan, close_date_plan, responsible_person, status_code, work_kind, note
-			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
 			RETURNING guid
 		`,
-			c.ID, s.StageNumber, s.StageName, s.Cost, s.ClosedByActs,
+			c.ID, s.RowOrder, s.StageNumber, s.StageName, s.Cost, s.ClosedByActs,
 			s.VATPercent, s.AdvancePercent, s.StartConditions, s.EndConditions,
 			s.StartDatePlan, s.CloseDatePlan, s.ResponsiblePerson, s.StatusCode, s.WorkKind, s.Note,
 		).Scan(&stageGUID)
