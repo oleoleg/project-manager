@@ -329,6 +329,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 
 		r.Get("/settings", settingsH.Index)
 		r.Post("/settings/theme", settingsH.SaveTheme)
+		r.Post("/settings/dashboard", settingsH.SaveDashboard)
 		r.Post("/settings/privacy", settingsH.SavePrivacy)
 		r.Post("/settings/check-path", settingsH.SaveCheckPath)
 

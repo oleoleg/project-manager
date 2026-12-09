@@ -137,3 +137,7 @@ func (s *UserService) SetHideFinancials(ctx context.Context, userID int64, hide 
 func (s *UserService) SetCheckContractPath(ctx context.Context, userID int64, check bool) error {
 	return s.repo.UpdateCheckContractPath(ctx, userID, check)
 }
+
+func (s *UserService) SetDashboardWidgets(ctx context.Context, userID int64, widgets string) error {
+	return s.repo.UpdateDashboardWidgets(ctx, userID, widgets)
+}

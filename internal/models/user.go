@@ -10,6 +10,7 @@ type User struct {
 	RoleCode          string
 	IsActive          bool
 	Theme             string
+	DashboardWidgets  string // список виджетов через запятую
 	HideFinancials    bool
 	CheckContractPath bool
 	CreatedAt         time.Time

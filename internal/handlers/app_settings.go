@@ -28,7 +28,7 @@ func (h *ServerSettingsHandler) Index(w http.ResponseWriter, r *http.Request) {
 	data["Error"] = r.URL.Query().Get("error")
 	data["S"] = h.svc.Snapshot()
 	data["LogSettings"] = h.svc.GetLogSettings(r.Context())
-	RenderTemplate(w, h.tmpl, "admin_server_settings.html", data)
+	RenderTemplate(w, h.tmpl, "app_settings.html", data)
 }
 
 func (h *ServerSettingsHandler) SaveReportsURL(w http.ResponseWriter, r *http.Request) {
