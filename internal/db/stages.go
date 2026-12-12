@@ -424,3 +424,77 @@ func (r *StageRepo) GetUpcomingDeadlines(ctx context.Context, userID int64, days
 	}
 	return res, rows.Err()
 }
+
+type LossMakingStage struct {
+	GUID         string
+	ContractID   string
+	StageNumber  string
+	Name         string
+	Cost         float64 // Стоимость этапа
+	TotalExpense float64 // Сумма затрат
+	LossAmount   float64 // Cost - TotalExpense (отрицательное число)
+}
+
+func (r *StageRepo) GetLossMakingStages(ctx context.Context) ([]LossMakingStage, error) {
+	// Считаем затраты по каждому этапу с учетом накладных
+	// Накладные = ФОТп * overhead_rate
+	query := `
+		SELECT 
+			s.guid, 
+			s.contract_id, 
+			s.stage_number, 
+			s.name, 
+			s.cost,
+			COALESCE(SUM(
+				sc.fot_plan + 
+				sc.travel_expenses + 
+				sc.equipment_cost + 
+				sc.subcontract + 
+				sc.commission + 
+				sc.other_expenses + 
+				(sc.fot_plan * COALESCE(bs.overhead_rate, 1.2))
+			), 0) as total_expense
+		FROM stages s
+		LEFT JOIN stage_costs sc ON sc.stage_guid = s.guid
+		LEFT JOIN budget_settings bs ON bs.contract_id = s.contract_id
+		WHERE s.status_code NOT IN (3, 5) -- Исключаем закрытые и гарантию
+		GROUP BY s.guid, s.contract_id, s.stage_number, s.name, s.cost
+		HAVING 
+			s.cost > 0 AND 
+			COALESCE(SUM(
+				sc.fot_plan + 
+				sc.travel_expenses + 
+				sc.equipment_cost + 
+				sc.subcontract + 
+				sc.commission + 
+				sc.other_expenses + 
+				(sc.fot_plan * COALESCE(bs.overhead_rate, 1.2))
+			), 0) > s.cost
+		ORDER BY (COALESCE(SUM(
+				sc.fot_plan + 
+				sc.travel_expenses + 
+				sc.equipment_cost + 
+				sc.subcontract + 
+				sc.commission + 
+				sc.other_expenses + 
+				(sc.fot_plan * COALESCE(bs.overhead_rate, 1.2))
+			), 0) - s.cost) DESC
+		LIMIT 50
+	`
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("get loss making stages: %w", err)
+	}
+	defer rows.Close()
+
+	var res []LossMakingStage
+	for rows.Next() {
+		var s LossMakingStage
+		if err := rows.Scan(&s.GUID, &s.ContractID, &s.StageNumber, &s.Name, &s.Cost, &s.TotalExpense); err != nil {
+			return nil, err
+		}
+		s.LossAmount = s.Cost - s.TotalExpense
+		res = append(res, s)
+	}
+	return res, rows.Err()
+}

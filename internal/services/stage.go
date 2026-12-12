@@ -108,3 +108,7 @@ func (s *StageService) StageActSums(ctx context.Context, contractID string) (map
 func (s *StageService) GetUpcomingDeadlines(ctx context.Context, userID int64, days int) ([]models.Stage, error) {
 	return s.repo.GetUpcomingDeadlines(ctx, userID, days)
 }
+
+func (s *StageService) GetLossMakingStages(ctx context.Context) ([]db.LossMakingStage, error) {
+	return s.repo.GetLossMakingStages(ctx)
+}

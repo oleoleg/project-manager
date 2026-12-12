@@ -23,6 +23,12 @@
         {{ else if eq . "rp_workload" }}
             {{ template "dashboard_rp_workload" $ }}
 
+        {{ else if eq . "loss_making_stages" }}
+            {{ template "dashboard_loss_stages" $ }}
+
+        {{ else if eq . "budget_approval" }}
+            {{ template "dashboard_budget_approval" $ }}
+
         {{ end }}
     {{ end }}
 </div>

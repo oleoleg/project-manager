@@ -1258,3 +1258,7 @@ func findMarkers(f *excelize.File, sheetName string) (int, int) {
 	}
 	return groupRowIdx, dataRowIdx
 }
+
+func (s *BudgetService) GetPendingApprovals(ctx context.Context) ([]db.PendingBudget, error) {
+	return s.repo.GetPendingApprovals(ctx)
+}

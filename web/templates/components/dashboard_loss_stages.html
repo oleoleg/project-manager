@@ -1,0 +1,41 @@
+{{ define "dashboard_loss_stages" }}
+<div class="dashboard-widget">
+    <div class="widget-header">
+        <h3>Убыточные этапы</h3>
+    </div>
+    <div class="widget-body">
+        {{ if .LossMakingStages }}
+            <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
+                <thead>
+                    <tr>
+                        <th>Договор</th>
+                        <th>Этап</th>
+                        <th class="num">Стоимость</th>
+                        <th class="num">Затраты</th>
+                        <th class="num">Убыток</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {{ range .LossMakingStages }}
+                    <tr>
+                        <td><a href="/contracts/{{ .ContractID }}">{{ .ContractID }}</a></td>
+                        <td>
+                            <a href="/contracts/{{ .ContractID }}/stages/{{ .GUID }}/edit" title="{{ .Name }}">
+                                {{ .StageNumber }}. {{ .Name }}
+                            </a>
+                        </td>
+                        <td class="num">{{ money .Cost }}</td>
+                        <td class="num">{{ money .TotalExpense }}</td>
+                        <td class="num text-danger" style="font-weight: bold;">
+                            {{ money .LossAmount }}
+                        </td>
+                    </tr>
+                {{ end }}
+                </tbody>
+            </table>
+        {{ else }}
+            <p class="muted">Убыточных этапов не найдено.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

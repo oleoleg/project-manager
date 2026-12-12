@@ -17,13 +17,15 @@ import (
 type DashboardHandler struct {
 	contractSvc *services.ContractService
 	stageSvc    *services.StageService
+	budgetSvc   *services.BudgetService
 	tmpl        *template.Template
 }
 
-func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, tmpl *template.Template) *DashboardHandler {
+func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, tmpl *template.Template) *DashboardHandler {
 	return &DashboardHandler{
 		contractSvc: contractSvc,
 		stageSvc:    stageSvc,
+		budgetSvc:   budgetSvc,
 		tmpl:        tmpl,
 	}
 }
@@ -179,6 +181,24 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 		dataJSON, _ := json.Marshal(chartData)
 		data["RPChartLabels"] = string(labelsJSON)
 		data["RPChartData"] = string(dataJSON)
+	}
+
+	// 6. Убыточные этапы
+	if widgetMap["loss_making_stages"] {
+		losses, err := h.stageSvc.GetLossMakingStages(r.Context())
+		if err != nil {
+			log.Printf("dashboard: get loss stages: %v", err)
+		}
+		data["LossMakingStages"] = losses
+	}
+
+	// 7. Утверждение бюджетов
+	if widgetMap["budget_approval"] {
+		pending, err := h.budgetSvc.GetPendingApprovals(r.Context())
+		if err != nil {
+			log.Printf("dashboard: get pending approvals: %v", err)
+		}
+		data["PendingApprovals"] = pending
 	}
 
 	// ... остальные виджеты по аналогии ...

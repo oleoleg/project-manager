@@ -1455,3 +1455,45 @@ func (r *BudgetRepo) AppendSelectedFactLines(ctx context.Context, contractID str
 
 	return tx.Commit(ctx)
 }
+
+type PendingBudget struct {
+	SnapshotID   string
+	ContractID   string
+	ContractName string
+	CreatedBy    string
+	CreatedAt    time.Time
+	TotalCost    float64
+}
+
+func (r *BudgetRepo) GetPendingApprovals(ctx context.Context) ([]PendingBudget, error) {
+	query := `
+		SELECT 
+			s.id, 
+			s.contract_id, 
+			COALESCE(c.short_name, c.work_name, c.id) as contract_name,
+			COALESCE(u.full_name, '—') as created_by,
+			s.created_at,
+			COALESCE((SELECT SUM(expense) FROM budget_plan_lines WHERE contract_id = s.contract_id), 0) as total_cost
+		FROM budget_plan_snapshots s
+		JOIN contracts c ON c.id = s.contract_id
+		LEFT JOIN users u ON u.id = s.created_by
+		WHERE s.approved_at IS NULL 
+		  AND s.is_active = TRUE
+		ORDER BY s.created_at ASC
+	`
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("get pending approvals: %w", err)
+	}
+	defer rows.Close()
+
+	var res []PendingBudget
+	for rows.Next() {
+		var b PendingBudget
+		if err := rows.Scan(&b.SnapshotID, &b.ContractID, &b.ContractName, &b.CreatedBy, &b.CreatedAt, &b.TotalCost); err != nil {
+			return nil, err
+		}
+		res = append(res, b)
+	}
+	return res, rows.Err()
+}
