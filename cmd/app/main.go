@@ -236,6 +236,9 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			}
 			return dict
 		},
+		"safeHTML": func(s string) template.HTML {
+			return template.HTML(s)
+		},
 	})
 
 	// 1. Загружаем основные шаблоны

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"html/template"
 	"log"
 	"net/http"
@@ -159,6 +160,25 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 			log.Printf("dashboard: get rp workload: %v", err)
 		}
 		data["RPWorkload"] = workload
+
+		// Подготовка данных для графика
+		var chartLabels []string
+		var chartData []float64
+		for _, w := range workload {
+			// Сокращаем имя для графика (Фамилия И.О.)
+			parts := strings.Fields(w.FullName)
+			shortName := w.FullName
+			if len(parts) >= 2 {
+				shortName = parts[0] + " " + string([]rune(parts[1])[:1]) + "."
+			}
+			chartLabels = append(chartLabels, shortName)
+			chartData = append(chartData, w.TotalCost)
+		}
+
+		labelsJSON, _ := json.Marshal(chartLabels)
+		dataJSON, _ := json.Marshal(chartData)
+		data["RPChartLabels"] = string(labelsJSON)
+		data["RPChartData"] = string(dataJSON)
 	}
 
 	// ... остальные виджеты по аналогии ...

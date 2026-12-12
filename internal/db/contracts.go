@@ -511,20 +511,21 @@ func (r *ContractRepo) GetStats(ctx context.Context, responsibleUserID *int64) (
 }
 
 type RPWorkload struct {
-	UserID    int64
-	FullName  string
-	Count     int
-	TotalCost float64
+	UserID      int64
+	FullName    string
+	Count       int
+	TotalCost   float64
+	TotalClosed float64
 }
 
 func (r *ContractRepo) GetRPWorkload(ctx context.Context) ([]RPWorkload, error) {
-	// Считаем количество договоров и сумму по этапам для каждого РП
 	query := `
 		SELECT 
 			u.id, 
 			u.full_name, 
 			COUNT(DISTINCT c.id) as contract_count,
-			COALESCE(SUM(s.cost), 0) as total_cost
+			COALESCE(SUM(s.cost), 0) as total_cost,
+			COALESCE(SUM(s.closed_by_acts), 0) as total_closed
 		FROM users u
 		LEFT JOIN contracts c ON c.responsible_user_id = u.id AND c.status_code NOT IN (3, 5, 6)
 		LEFT JOIN stages s ON s.contract_id = c.id
@@ -541,7 +542,7 @@ func (r *ContractRepo) GetRPWorkload(ctx context.Context) ([]RPWorkload, error) 
 	var res []RPWorkload
 	for rows.Next() {
 		var w RPWorkload
-		if err := rows.Scan(&w.UserID, &w.FullName, &w.Count, &w.TotalCost); err != nil {
+		if err := rows.Scan(&w.UserID, &w.FullName, &w.Count, &w.TotalCost, &w.TotalClosed); err != nil {
 			return nil, err
 		}
 		res = append(res, w)

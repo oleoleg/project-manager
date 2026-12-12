@@ -2,30 +2,54 @@
 <div class="dashboard-widget">
     <div class="widget-header">
         <h3>Загрузка РП</h3>
+        <div class="stage-toggle" id="rp-view-toggles">
+            <button type="button" class="btn btn-sm active" data-view="table">Таблица</button>
+            <button type="button" class="btn btn-sm" data-view="chart">График</button>
+        </div>
     </div>
     <div class="widget-body">
-        {{ if .RPWorkload }}
-            <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
-                <thead>
-                    <tr>
-                        <th>Руководитель</th>
-                        <th class="num">Договоров</th>
-                        <th class="num">Стоимость</th>
-                    </tr>
-                </thead>
-                <tbody>
-                {{ range .RPWorkload }}
-                    <tr>
-                        <td>{{ .FullName }}</td>
-                        <td class="num">{{ .Count }}</td>
-                        <td class="num">{{ money0 .TotalCost }}</td>
-                    </tr>
-                {{ end }}
-                </tbody>
-            </table>
-        {{ else }}
-            <p class="muted">Нет активных РП.</p>
-        {{ end }}
+        
+        <!-- Таблица -->
+        <div id="rp-view-table">
+            {{ if .RPWorkload }}
+                <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
+                    <thead>
+                        <tr>
+                            <th>Руководитель</th>
+                            <th class="num">Договоров</th>
+                            <th class="num">Стоимость</th>
+                            <th class="num">Закрыто</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {{ range .RPWorkload }}
+                        <tr>
+                            <td>{{ .FullName }}</td>
+                            <td class="num">{{ .Count }}</td>
+                            <td class="num">{{ money0 .TotalCost }}</td>
+                            <td class="num">{{ money0 .TotalClosed }}</td>
+                        </tr>
+                    {{ end }}
+                    </tbody>
+                </table>
+            {{ else }}
+                <p class="muted">Нет активных РП.</p>
+            {{ end }}
+        </div>
+
+        <!-- График (скрыт по умолчанию) -->
+        <div id="rp-view-chart" style="display: none; height: 300px; position: relative;">
+            <!-- Передаем JSON прямо в data-атрибуты. safeHTML нужен, чтобы кавычки не экранировались -->
+            <canvas id="rpWorkloadChart" 
+                    data-labels="{{ .RPChartLabels | safeHTML }}" 
+                    data-values="{{ .RPChartData | safeHTML }}">
+            </canvas>
+        </div>
+
     </div>
 </div>
+
+<!-- Подключаем Chart.js и наш скрипт -->
+<script src="/static/vendor/chart.umd.min.js"></script>
+<script src="/static/dashboard_rp_workload.js"></script>
 {{ end }}
