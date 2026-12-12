@@ -511,6 +511,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Post("/admin/users/{id}", adminUserH.Update)
 			r.Post("/admin/users/{id}/password", adminUserH.ChangePassword)
 			r.Post("/admin/users/{id}/toggle", adminUserH.ToggleActive)
+			r.Post("/admin/users/{id}/delete", adminUserH.Delete)
 			r.Post("/counterparties/{id}/delete", counterpartyH.Delete)
 			r.Post("/contracts/{id}/delete", contractH.Delete)
 			r.Get("/admin/server-settings", serverSettingsH.Index)

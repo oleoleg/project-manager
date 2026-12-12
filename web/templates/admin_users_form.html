@@ -64,5 +64,18 @@
 </form>
 {{ end }}
 
+
+<!-- В admin_users_form.html, если не IsNew -->
+{{ if not .IsNew }}
+<section class="danger-zone" style="margin-top: 30px;">
+    <h3>Опасная зона</h3>
+    <p class="muted">Удаление пользователя необратимо.</p>
+    <form method="post" action="/admin/users/{{ .FormUser.ID }}/delete" 
+          onsubmit="return confirm('Удалить пользователя {{ .FormUser.Username }}?');">
+        <button type="submit" class="btn btn-danger">Удалить пользователя</button>
+    </form>
+</section>
+{{ end }}
+
 {{ template "layout_footer" . }}
 {{ end }}

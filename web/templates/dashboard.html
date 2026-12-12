@@ -17,18 +17,16 @@
         {{ else if eq . "stages_deadlines" }} 
             {{ template "dashboard_all_deadlines" $ }}
 
+        {{ else if eq . "contracts_stats" }}
+            {{ template "dashboard_contracts_stats" $ }}
+
+        {{ else if eq . "rp_workload" }}
+            {{ template "dashboard_rp_workload" $ }}
+
         {{ end }}
-        
-                    {{/* 
-                    {{ else if eq . "contracts_stats" }}
-                        {{ template "dashboard_contracts_stats" $ }}
-                    {{ else if eq . "acts_summary" }}
-                        {{ template "dashboard_acts_summary" $ }}
-                    {{ else if eq . "profit_work_kind_chart" }}
-                        {{ template "dashboard_profit_chart" $ }}
-                    */}}
     {{ end }}
 </div>
 
+<script src="/static/vendor/masonry.pkgd.min.js"></script>
 {{ template "layout_footer" . }}
 {{ end }}

@@ -457,3 +457,94 @@ func (r *ContractRepo) UpdateFromImport(ctx context.Context, c *models.Contract,
 
 	return tx.Commit(ctx)
 }
+
+// GetStats возвращает общую статистику по договорам.
+func (r *ContractRepo) GetStats(ctx context.Context, responsibleUserID *int64) (int, float64, float64, map[int16]int, error) {
+	// Базовый фильтр
+	filter := "WHERE 1=1"
+	args := []any{}
+	i := 1
+	if responsibleUserID != nil {
+		filter += fmt.Sprintf(" AND responsible_user_id = $%d", i)
+		args = append(args, *responsibleUserID)
+	}
+
+	// 1. Считаем количество договоров и суммы по этапам
+	// Используем LEFT JOIN, чтобы договоры без этапов тоже учитывались (с суммой 0)
+	var totalCount int
+	var totalCost, totalClosed float64
+
+	q1 := fmt.Sprintf(`
+		SELECT 
+			COUNT(DISTINCT c.id), 
+			COALESCE(SUM(s.cost), 0), 
+			COALESCE(SUM(s.closed_by_acts), 0) 
+		FROM contracts c
+		LEFT JOIN stages s ON s.contract_id = c.id
+		%s
+	`, filter)
+
+	err := r.pool.QueryRow(ctx, q1, args...).Scan(&totalCount, &totalCost, &totalClosed)
+	if err != nil {
+		return 0, 0, 0, nil, fmt.Errorf("get contract totals: %w", err)
+	}
+
+	// 2. Количество по статусам (тут JOIN не нужен, считаем только договоры)
+	statusCounts := make(map[int16]int)
+	q2 := fmt.Sprintf("SELECT status_code, COUNT(id) FROM contracts %s GROUP BY status_code", filter)
+	rows, err := r.pool.Query(ctx, q2, args...)
+	if err != nil {
+		return 0, 0, 0, nil, fmt.Errorf("get contract status counts: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var status int16
+		var count int
+		if err := rows.Scan(&status, &count); err != nil {
+			return 0, 0, 0, nil, err
+		}
+		statusCounts[status] = count
+	}
+
+	return totalCount, totalCost, totalClosed, statusCounts, nil
+}
+
+type RPWorkload struct {
+	UserID    int64
+	FullName  string
+	Count     int
+	TotalCost float64
+}
+
+func (r *ContractRepo) GetRPWorkload(ctx context.Context) ([]RPWorkload, error) {
+	// Считаем количество договоров и сумму по этапам для каждого РП
+	query := `
+		SELECT 
+			u.id, 
+			u.full_name, 
+			COUNT(DISTINCT c.id) as contract_count,
+			COALESCE(SUM(s.cost), 0) as total_cost
+		FROM users u
+		LEFT JOIN contracts c ON c.responsible_user_id = u.id AND c.status_code NOT IN (3, 5, 6)
+		LEFT JOIN stages s ON s.contract_id = c.id
+		WHERE u.role_code IN ('rp', 'rp_chief') AND u.is_active = TRUE
+		GROUP BY u.id, u.full_name
+		ORDER BY total_cost DESC
+	`
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("get rp workload: %w", err)
+	}
+	defer rows.Close()
+
+	var res []RPWorkload
+	for rows.Next() {
+		var w RPWorkload
+		if err := rows.Scan(&w.UserID, &w.FullName, &w.Count, &w.TotalCost); err != nil {
+			return nil, err
+		}
+		res = append(res, w)
+	}
+	return res, rows.Err()
+}

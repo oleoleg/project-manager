@@ -11,13 +11,14 @@ import (
 )
 
 var (
-	ErrInvalidTheme     = errors.New("недопустимая тема")
-	ErrUsernameRequired = errors.New("логин обязателен")
-	ErrFullNameRequired = errors.New("ФИО обязательно")
-	ErrPasswordTooShort = errors.New("пароль должен быть не короче 6 символов")
-	ErrUsernameExists   = errors.New("пользователь с таким логином уже существует")
-	ErrRoleRequired     = errors.New("роль обязательна")
-	ErrCannotDeleteSelf = errors.New("нельзя деактивировать самого себя")
+	ErrInvalidTheme         = errors.New("недопустимая тема")
+	ErrUsernameRequired     = errors.New("логин обязателен")
+	ErrFullNameRequired     = errors.New("ФИО обязательно")
+	ErrPasswordTooShort     = errors.New("пароль должен быть не короче 6 символов")
+	ErrUsernameExists       = errors.New("пользователь с таким логином уже существует")
+	ErrRoleRequired         = errors.New("роль обязательна")
+	ErrCannotDeleteSelf     = errors.New("нельзя деактивировать самого себя")
+	ErrCannotDeleteYourself = errors.New("нельзя удалить самого себя")
 )
 
 type UserService struct {
@@ -95,11 +96,37 @@ func (s *UserService) Create(ctx context.Context, u *models.User, password strin
 	if u.Theme == "" {
 		u.Theme = "light"
 	}
+
+	// Если виджеты не заданы явно (например, при создании через API), ставим дефолтные по роли
+	if u.DashboardWidgets == "" {
+		u.DashboardWidgets = getDefaultWidgetsForRole(u.RoleCode)
+	}
+
 	err = s.repo.Create(ctx, u)
 	if isUniqueViolation(err) {
 		return ErrUsernameExists
 	}
 	return err
+}
+
+// getDefaultWidgetsForRole возвращает список ID виджетов по умолчанию в зависимости от роли
+func getDefaultWidgetsForRole(roleCode string) string {
+	switch roleCode {
+	case models.RoleDirector:
+		return "contracts_stats,rp_workload,profit_work_kind_chart,acts_summary,fact_payments"
+	case models.RoleRPCheief:
+		return "department_schedul,rp_workload,stages_deadlines,budget_approval,my_contracts"
+	case models.RoleRP:
+		return "my_contracts,my_stages_deadlines,my_budget_status,quick_links"
+	case models.RoleAccountant:
+		return "acts_summary,fact_payments,contracts_stats"
+	case "lawyer": // Предполагаемый код юриста
+		return "lawyer_attention,lawyer_docs_summary,lawyer_doc_flow_events"
+	case models.RoleAdmin:
+		return "admin_users,admin_last_changes,contracts_stats"
+	default:
+		return "contracts_stats,quick_links" // Базовый минимум
+	}
 }
 
 // Update меняет ФИО, роль и активность.
@@ -140,4 +167,11 @@ func (s *UserService) SetCheckContractPath(ctx context.Context, userID int64, ch
 
 func (s *UserService) SetDashboardWidgets(ctx context.Context, userID int64, widgets string) error {
 	return s.repo.UpdateDashboardWidgets(ctx, userID, widgets)
+}
+
+func (s *UserService) Delete(ctx context.Context, userID, currentUserID int64) error {
+	if userID == currentUserID {
+		return ErrCannotDeleteYourself
+	}
+	return s.repo.Delete(ctx, userID)
 }

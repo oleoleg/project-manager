@@ -1,0 +1,39 @@
+{{ define "dashboard_contracts_stats" }}
+<div class="dashboard-widget">
+    <div class="widget-header">
+        <h3>Статистика по договорам</h3>
+        <div class="stage-toggle">
+            <a href="?my=0" class="btn btn-sm {{ if not .StatsOnlyMy }}active{{ end }}">Все</a>
+            <a href="?my=1" class="btn btn-sm {{ if .StatsOnlyMy }}active{{ end }}">Только мои</a>
+        </div>
+    </div>
+    <div class="widget-body">
+        <div class="totals" style="margin-bottom: 20px;">
+            <div class="total-card" style="min-width: 120px;">
+                <span>Всего договоров</span>
+                <strong>{{ .StatsCount }}</strong>
+            </div>
+            <div class="total-card" style="min-width: 140px;">
+                <span>Стоимость</span>
+                <strong>{{ money0 .StatsCost }}</strong>
+            </div>
+            <div class="total-card" style="min-width: 140px;">
+                <span>Закрыто</span>
+                <strong>{{ money0 .StatsClosed }}</strong>
+            </div>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            {{ range .ContractStatuses }}
+                {{ $cnt := index $.StatsStatusCounts .Code }}
+                {{ if gt $cnt 0 }}
+                    <div style="display: flex; align-items: center; gap: 6px; font-size: 13px;">
+                        <span class="tag tag-status tag-status-{{ .Code }}">{{ .Name }}</span>
+                        <strong>{{ $cnt }}</strong>
+                    </div>
+                {{ end }}
+            {{ end }}
+        </div>
+    </div>
+</div>
+{{ end }}

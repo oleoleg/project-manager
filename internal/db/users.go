@@ -59,10 +59,10 @@ func (r *UserRepo) GetByID(ctx context.Context, id int64) (*models.User, error) 
 
 func (r *UserRepo) Create(ctx context.Context, u *models.User) error {
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO users (username, full_name, password_hash, role_code, is_active)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO users (username, full_name, password_hash, role_code, is_active, dashboard_widgets)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING id, created_at, updated_at
-	`, u.Username, u.FullName, u.PasswordHash, u.RoleCode, u.IsActive,
+	`, u.Username, u.FullName, u.PasswordHash, u.RoleCode, u.IsActive, u.DashboardWidgets,
 	).Scan(&u.ID, &u.CreatedAt, &u.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("create user: %w", err)
@@ -194,4 +194,15 @@ func (r *UserRepo) UpdateCheckContractPath(ctx context.Context, userID int64, ch
 func (r *UserRepo) UpdateDashboardWidgets(ctx context.Context, userID int64, widgets string) error {
 	_, err := r.pool.Exec(ctx, `UPDATE users SET dashboard_widgets = $2, updated_at = NOW() WHERE id = $1`, userID, widgets)
 	return err
+}
+
+func (r *UserRepo) Delete(ctx context.Context, id int64) error {
+	tag, err := r.pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
+	}
+	return nil
 }

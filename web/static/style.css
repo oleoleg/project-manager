@@ -1902,9 +1902,18 @@ body.theme-dark .cat-lawyer { background: #312e81; color: #c7d2fe; }
 
 .dashboard-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+    grid-template-columns: repeat(2, 1fr); /* Всегда 2 колонки */
     gap: 20px;
     margin-top: 20px;
+    align-items: start; /* <-- Это не дает виджетам растягиваться по высоте соседа */
+}
+
+
+/* Для мобильных устройств оставляем 1 колонку */
+@media (max-width: 1000px) {
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .dashboard-widget {

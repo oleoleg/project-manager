@@ -1,0 +1,31 @@
+{{ define "dashboard_rp_workload" }}
+<div class="dashboard-widget">
+    <div class="widget-header">
+        <h3>Загрузка РП</h3>
+    </div>
+    <div class="widget-body">
+        {{ if .RPWorkload }}
+            <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
+                <thead>
+                    <tr>
+                        <th>Руководитель</th>
+                        <th class="num">Договоров</th>
+                        <th class="num">Стоимость</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {{ range .RPWorkload }}
+                    <tr>
+                        <td>{{ .FullName }}</td>
+                        <td class="num">{{ .Count }}</td>
+                        <td class="num">{{ money0 .TotalCost }}</td>
+                    </tr>
+                {{ end }}
+                </tbody>
+            </table>
+        {{ else }}
+            <p class="muted">Нет активных РП.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

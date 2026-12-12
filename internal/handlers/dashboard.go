@@ -130,6 +130,37 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 		data["AllDeadlines"] = deadlines
 	}
 
+	// 4. Общая статистика по договорам
+	if widgetMap["contracts_stats"] {
+		// Читаем параметр: ?my=1 (только мои) или ?my=0 (все)
+		onlyMy := r.URL.Query().Get("my") == "1"
+		data["StatsOnlyMy"] = onlyMy // Передаем в шаблон для переключения кнопки
+
+		var responsibleID *int64
+		if onlyMy {
+			responsibleID = &u.ID
+		}
+
+		count, cost, closed, statusCounts, err := h.contractSvc.GetStats(r.Context(), responsibleID)
+		if err != nil {
+			log.Printf("dashboard: get contracts stats: %v", err)
+		}
+
+		data["StatsCount"] = count
+		data["StatsCost"] = cost
+		data["StatsClosed"] = closed
+		data["StatsStatusCounts"] = statusCounts
+	}
+
+	// 5. Загрузка РП
+	if widgetMap["rp_workload"] {
+		workload, err := h.contractSvc.GetRPWorkload(r.Context())
+		if err != nil {
+			log.Printf("dashboard: get rp workload: %v", err)
+		}
+		data["RPWorkload"] = workload
+	}
+
 	// ... остальные виджеты по аналогии ...
 
 	RenderTemplate(w, h.tmpl, "dashboard.html", data)

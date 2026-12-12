@@ -114,6 +114,27 @@ func (h *AdminUserHandler) Update(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape("Пользователь обновлён"), http.StatusSeeOther)
 }
 
+func (h *AdminUserHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	current := middleware.UserFromContext(r.Context())
+	var currentID int64
+	if current != nil {
+		currentID = current.ID
+	}
+
+	if err := h.userSvc.Delete(r.Context(), id, currentID); err != nil {
+		// Если пользователя нельзя удалить, показываем ошибку в списке
+		http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape(humanizeUserError(err)), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape("Пользователь удалён"), http.StatusSeeOther)
+}
+
 // ---------- Password ----------
 
 func (h *AdminUserHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
@@ -182,6 +203,8 @@ func humanizeUserError(err error) string {
 		return "Выберите роль"
 	case errors.Is(err, services.ErrCannotDeleteSelf):
 		return "Нельзя деактивировать самого себя"
+	case errors.Is(err, services.ErrCannotDeleteSelf):
+		return "Нельзя удалить самого себя"
 	}
 	return "Ошибка: " + err.Error()
 }

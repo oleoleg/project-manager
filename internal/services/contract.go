@@ -608,3 +608,11 @@ func (s *ContractService) ImportStagesWithTx(ctx context.Context, contractID str
 func (s *ContractService) UpdateFromImport(ctx context.Context, contract *models.Contract, stages []db.ImportStageData) error {
 	return s.repo.UpdateFromImport(ctx, contract, stages)
 }
+
+func (s *ContractService) GetStats(ctx context.Context, responsibleUserID *int64) (int, float64, float64, map[int16]int, error) {
+	return s.repo.GetStats(ctx, responsibleUserID)
+}
+
+func (s *ContractService) GetRPWorkload(ctx context.Context) ([]db.RPWorkload, error) {
+	return s.repo.GetRPWorkload(ctx)
+}

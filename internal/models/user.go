@@ -30,6 +30,7 @@ const (
 	RoleDirector   = "director"
 	RoleRP         = "rp"
 	RoleAccountant = "accountant"
+	RoleLawyer     = "lawyer"
 )
 
 // RoleName — человекочитаемое название роли.
@@ -45,6 +46,8 @@ func RoleName(code string) string {
 		return "Руководитель проектов"
 	case RoleAccountant:
 		return "Бухгалтер"
+	case RoleLawyer:
+		return "Юрист"
 	}
 	return code
 }
