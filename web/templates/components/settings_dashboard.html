@@ -1,0 +1,40 @@
+{{ define "settings_dashboard" }}
+<form method="post" action="/settings/dashboard" class="form" style="margin-top: 20px; max-width: 900px;" id="dashboard-settings-form">
+    <label>Настройка дашборда</label>
+    <small class="hint">Перетащите виджеты из левого списка в правый, чтобы добавить их на главную. В правом списке можно менять порядок.</small>
+
+    <!-- Скрытое поле для отправки порядка -->
+    <input type="hidden" name="dashboard_widgets" id="dashboard-widgets-input" value="{{ .User.DashboardWidgets }}">
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 15px;">
+        
+        <!-- ЛЕВАЯ КОЛОНКА: ДОСТУПНЫЕ -->
+        <div class="widget-column">
+            <h4 style="margin-bottom: 10px;">Доступные виджеты</h4>
+            <div id="available-widgets" class="widget-list" style="min-height: 200px; background: var(--surface-alt); padding: 10px; border-radius: 4px; border: 1px dashed var(--border);">
+                {{/* Сюда JS будет перекидывать невыбранные */}}
+            </div>
+        </div>
+
+        <!-- ПРАВАЯ КОЛОНКА: ВЫБРАННЫЕ -->
+        <div class="widget-column">
+            <h4 style="margin-bottom: 10px;">Мой дашборд</h4>
+            <div id="selected-widgets" class="widget-list" style="min-height: 500px; background: var(--surface-alt); padding: 10px; border-radius: 4px; border: 1px solid var(--border);">
+                {{/* Сюда JS будет перекидывать выбранные */}}
+            </div>
+        </div>
+    </div>
+
+    <div class="form-actions" style="margin-top: 15px;">
+        <button type="submit" class="btn btn-primary">Сохранить настройки дашборда</button>
+    </div>
+</form>
+
+<!-- Шаблон для генерации элементов (скрытый) -->
+<template id="widget-template">
+    <div class="widget-item" draggable="true" style="cursor: grab; margin-bottom: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; display: flex; justify-content: space-between; align-items: center;">
+        <span class="widget-name" style="display: flex; align-items: center;"></span>
+        <span style="color: var(--text-soft); font-size: 16px;">⋮⋮</span>
+    </div>
+</template>
+{{ end }}

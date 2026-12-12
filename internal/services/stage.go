@@ -104,3 +104,7 @@ func (s *StageService) StageCostTotals(ctx context.Context, contractID string) (
 func (s *StageService) StageActSums(ctx context.Context, contractID string) (map[string]float64, error) {
 	return s.repo.StageActSums(ctx, contractID)
 }
+
+func (s *StageService) GetUpcomingDeadlines(ctx context.Context, userID int64, days int) ([]models.Stage, error) {
+	return s.repo.GetUpcomingDeadlines(ctx, userID, days)
+}

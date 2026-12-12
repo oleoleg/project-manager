@@ -9,6 +9,7 @@
 </div>
 
 <form method="get" action="/contracts" class="filter-form">
+ 
     <input type="text" name="q" value="{{ .Search }}" placeholder="Поиск по ID, номеру, названию…">
 
     <select name="counterparty" style="min-width: 250px;">
@@ -16,6 +17,19 @@
         {{ range .Counterparties }}
             <option value="{{ .ID }}" {{ if eq .ID $.FilterCounterparty }}selected{{ end }}>
                 {{ .ID }} — {{ .Name }}
+            </option>
+        {{ end }}
+    </select>
+
+    
+    <!-- Скрытое поле для отправки выбранного ответственного -->
+    
+    <!-- Фильтр по ответственному -->
+    <select name="responsible" style="min-width: 100px;">
+        <option value="">— все ответственные —</option>
+        {{ range .Users }}
+            <option value="{{ .ID }}" {{ if eq (printf "%d" .ID) $.FilterResponsible }}selected{{ end }}>
+                {{ .FullName }}
             </option>
         {{ end }}
     </select>
@@ -75,6 +89,7 @@
         <th>Дата</th>
         <th>Наименование</th>
         <th>Контрагент</th>
+        <th>Ответственный</th>
         <th>Статус</th>
         <th>Тип</th>
         <th></th>
@@ -88,6 +103,7 @@
             <td>{{ if .ContractDate }}{{ .ContractDate.Format "02.01.2006" }}{{ end }}</td>
             <td>{{ .ShortName }}</td>
             <td><a href="/counterparties/{{ .CounterpartyID }}">{{ .CounterpartyID }} — {{ counterpartyName $.Counterparties .CounterpartyID }}</a></td>
+            <td>{{ call $.RespNameFunc .ResponsibleUserID }}</td>
             <td>{{ .StatusCode }} — {{ statusName $.ContractStatuses .StatusCode }}</td>
             <td>{{ call $.TypeNameFunc .ContractType }}</td>
             <td class="actions">

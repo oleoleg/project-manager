@@ -28,6 +28,12 @@ const stageColumns = `
 	start_date_plan, close_date_plan, responsible_person, status_code, work_kind, note,
 	created_at, updated_at
 `
+const stageColumnsWithPrefix = `
+    s.guid, s.contract_id, s.row_order, s.stage_number, s.name, s.cost, s.closed_by_acts, s.closed_by_acts_manual,
+	s.vat_percent, s.advance_percent, s.start_conditions, s.end_conditions,
+	s.start_date_plan, s.close_date_plan, s.responsible_person, s.status_code, s.work_kind, s.note,
+	s.created_at, s.updated_at
+`
 
 func scanStage(row pgx.Row, s *models.Stage) error {
 	return row.Scan(
@@ -382,6 +388,39 @@ func (r *StageRepo) StageActSums(ctx context.Context, contractID string) (map[st
 			return nil, err
 		}
 		res[guid] = sum
+	}
+	return res, rows.Err()
+}
+
+func (r *StageRepo) GetUpcomingDeadlines(ctx context.Context, userID int64, days int) ([]models.Stage, error) {
+	query := `
+		SELECT ` + stageColumnsWithPrefix + ` 
+		FROM stages s
+		JOIN contracts c ON c.id = s.contract_id
+		WHERE s.status_code NOT IN (3, 5) -- 3: Закрыт, 5: Гарантия
+		  AND s.close_date_plan IS NOT NULL
+		  AND s.close_date_plan <= CURRENT_DATE + $1 * INTERVAL '1 day'
+	`
+	args := []any{days}
+	if userID > 0 {
+		query += ` AND c.responsible_user_id = $2`
+		args = append(args, userID)
+	}
+	query += ` ORDER BY s.close_date_plan ASC`
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("get upcoming deadlines: %w", err)
+	}
+	defer rows.Close()
+
+	var res []models.Stage
+	for rows.Next() {
+		var s models.Stage
+		if err := scanStage(rows, &s); err != nil {
+			return nil, err
+		}
+		res = append(res, s)
 	}
 	return res, rows.Err()
 }

@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/oleoleg/project-manager/internal/middleware"
 	"github.com/oleoleg/project-manager/internal/models"
@@ -19,6 +20,7 @@ func BaseData(r *http.Request, title string) map[string]any {
 		"RoleLabel": func(code string) string {
 			return models.RoleName(code)
 		},
+		"Today": time.Now(),
 	}
 	if u != nil {
 		data["RoleName"] = models.RoleName(u.RoleCode)
@@ -31,6 +33,8 @@ func RenderTemplate(w http.ResponseWriter, tmpl *template.Template, name string,
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := tmpl.ExecuteTemplate(w, name, data); err != nil {
 		log.Printf("template %s: %v", name, err)
+		// Раскомментируй строку ниже, чтобы видеть ошибку на экране при разработке
+		http.Error(w, "Ошибка рендера: "+err.Error(), http.StatusInternalServerError)
 	}
 }
 

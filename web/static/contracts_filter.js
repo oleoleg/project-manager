@@ -93,14 +93,13 @@ document.addEventListener("DOMContentLoaded", function() {
     setupDropdown('status-dropdown-btn', 'status-dropdown-menu', 'status-checkbox', 'status-hidden-input', 'clear-status-btn');
     setupDropdown('type-dropdown-btn', 'type-dropdown-menu', 'type-checkbox', 'type-hidden-input', 'clear-type-btn');
 
-    // Автоотправка при смене контрагента
+    // Автоотправка при смене любого селекта в фильтре
     const filterForm = document.querySelector('.filter-form');
     if (filterForm) {
-        const cpSelect = filterForm.querySelector('select[name="counterparty"]');
-        if (cpSelect) {
-            cpSelect.addEventListener('change', () => {
+        filterForm.querySelectorAll('select').forEach(select => {
+            select.addEventListener('change', () => {
                 filterForm.submit();
             });
-        }
+        });
     }
 });

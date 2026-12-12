@@ -2,17 +2,29 @@ package handlers
 
 import (
 	"html/template"
+	"log"
 	"net/http"
+	"strconv"
+	"strings"
 
+	"github.com/oleoleg/project-manager/internal/db"
 	"github.com/oleoleg/project-manager/internal/middleware"
+	"github.com/oleoleg/project-manager/internal/models"
+	"github.com/oleoleg/project-manager/internal/services"
 )
 
 type DashboardHandler struct {
-	tmpl *template.Template
+	contractSvc *services.ContractService
+	stageSvc    *services.StageService
+	tmpl        *template.Template
 }
 
-func NewDashboardHandler(tmpl *template.Template) *DashboardHandler {
-	return &DashboardHandler{tmpl: tmpl}
+func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, tmpl *template.Template) *DashboardHandler {
+	return &DashboardHandler{
+		contractSvc: contractSvc,
+		stageSvc:    stageSvc,
+		tmpl:        tmpl,
+	}
 }
 
 func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
@@ -23,6 +35,102 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := BaseData(r, "Дашборд")
+
+	// 1. ПОЛУЧАЕМ СПИСОК ВИДЖЕТОВ В НУЖНОМ ПОРЯДКЕ
+	var widgets []string
+	if u.DashboardWidgets == "" {
+		// Дефолтный набор, если ничего не выбрано (для новых пользователей)
+		widgets = []string{"my_contracts", "stages_deadlines"}
+	} else {
+		widgets = strings.Split(u.DashboardWidgets, ",")
+	}
+
+	// 2. ПЕРЕДАЕМ ИХ В ШАБЛОН (именно этот массив будет крутить range)
+	data["Widgets"] = widgets
+
+	// 3. СОЗДАЕМ КАРТУ ДЛЯ БЫСТРОЙ ПРОВЕРКИ (нужна для сбора данных)
+	widgetMap := make(map[string]bool)
+	for _, w := range widgets {
+		widgetMap[w] = true
+	}
+	data["WidgetMap"] = widgetMap
+
+	// 4. ФУНКЦИИ ДЛЯ ШАБЛОНОВ
+	// Передаем справочник статусов договоров
+	data["ContractStatuses"] = models.GetContractStatuses()
+
+	// Добавляем функцию для перевода статусов этапов
+	stageStatuses := models.GetStageStatuses()
+	data["StageStatusName"] = func(code int16) string {
+		for _, s := range stageStatuses {
+			if s.Code == code {
+				return s.Name
+			}
+		}
+		return ""
+	}
+
+	// 5. СБОР ДАННЫХ ДЛЯ ВИДЖЕТОВ (строго по карте)
+
+	// 1. Мои договоры
+	if widgetMap["my_contracts"] {
+		contracts, err := h.contractSvc.ListActiveByResponsible(r.Context(), u.ID)
+		if err != nil {
+			log.Printf("dashboard: get my contracts: %v", err)
+		}
+		// Формируем структуру с итогами по каждому договору
+		type MyContractRow struct {
+			Contract models.Contract
+			Totals   db.StageTotals
+		}
+
+		var myContracts []MyContractRow
+		for _, c := range contracts {
+			totals, _ := h.stageSvc.Totals(r.Context(), c.ID)
+			myContracts = append(myContracts, MyContractRow{
+				Contract: c,
+				Totals:   totals,
+			})
+		}
+
+		data["MyContracts"] = myContracts
+	}
+
+	// 2. Ближайшие дедлайны (МОИ)
+	if widgetMap["my_stages_deadlines"] {
+		daysStr := r.URL.Query().Get("days")
+		days := 14
+		if d, err := strconv.Atoi(daysStr); err == nil && (d == 7 || d == 14 || d == 30 || d == 60) {
+			days = d
+		}
+		data["CurrentDays"] = days
+
+		// Передаем ID текущего пользователя
+		deadlines, err := h.stageSvc.GetUpcomingDeadlines(r.Context(), u.ID, days)
+		if err != nil {
+			log.Printf("dashboard: get my deadlines: %v", err)
+		}
+		data["MyDeadlines"] = deadlines
+	}
+
+	// 3. Ближайшие дедлайны (ВСЕ)
+	if widgetMap["stages_deadlines"] {
+		daysStr := r.URL.Query().Get("days")
+		days := 14
+		if d, err := strconv.Atoi(daysStr); err == nil && (d == 7 || d == 14 || d == 30 || d == 60) {
+			days = d
+		}
+		data["CurrentDays"] = days
+
+		// Передаем 0, чтобы метод понял, что нужно искать по всем
+		deadlines, err := h.stageSvc.GetUpcomingDeadlines(r.Context(), 0, days)
+		if err != nil {
+			log.Printf("dashboard: get all deadlines: %v", err)
+		}
+		data["AllDeadlines"] = deadlines
+	}
+
+	// ... остальные виджеты по аналогии ...
 
 	RenderTemplate(w, h.tmpl, "dashboard.html", data)
 }

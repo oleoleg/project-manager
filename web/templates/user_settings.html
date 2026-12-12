@@ -27,156 +27,8 @@
     </div>
 </form>
 
-<form method="post" action="/settings/dashboard" class="form" style="margin-top: 20px; max-width: 520px;">
-    <label>Виджеты на дашборде</label>
-    <small class="hint">Выберите, какие блоки показывать на главной странице.</small>
 
-    <div style="display: grid; gap: 10px; margin-top: 10px;">
-        {{/* Базовые виджеты (доступны всем) */}}
-        <label class="checkbox-row">
-            <input type="checkbox" name="dashboard_widgets" value="contracts_stats"
-                {{ if containsLock .User.DashboardWidgets "contracts_stats" }}checked{{ end }}>
-            Общая статистика по действующим договорам (суммы, статусы)
-        </label>
-        <label class="checkbox-row">
-            <input type="checkbox" name="dashboard_widgets" value="quick_links"
-                {{ if containsLock .User.DashboardWidgets "quick_links" }}checked{{ end }}>
-            Быстрые ссылки (список последних созданных/измененных договоров)
-        </label>
-
-        {{/* Расширенные виджеты для руководства */}}
-        {{ if or (eq .User.RoleCode "director") (eq .User.RoleCode "rp_chief") (eq .User.RoleCode "admin")}}
-            <div style="border-top: 1px solid var(--border); padding-top: 10px; margin-top: 5px;">
-                <strong>Аналитика (по всем договорам)</strong>
-            </div>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="profit_work_kind_chart"
-                    {{ if containsLock .User.DashboardWidgets "profit_work_kind_chart" }}checked{{ end }}>
-                График прибыли (закрытия) по видам работ 
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="profit_operation_chart"
-                    {{ if containsLock .User.DashboardWidgets "cost_operation_chart" }}checked{{ end }}>
-                График затрат по видам операций
-            </label>
-        {{ end }}
-
-        {{/* Расширенные виджеты для руководства */}}
-        {{ if or (eq .User.RoleCode "director") (eq .User.RoleCode "rp_chief") (eq .User.RoleCode "admin")}}
-            <div style="border-top: 1px solid var(--border); padding-top: 10px; margin-top: 5px;">
-                <strong>Загрузка сотрудников (для начальников отдела)</strong>
-            </div>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="budget_approval"
-                    {{ if containsLock .User.DashboardWidgets "budget_approval" }}checked{{ end }}>
-                Утверждение бюджетов (ожидает утверждения)
-            </label>            
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="department_schedul"
-                    {{ if containsLock .User.DashboardWidgets "department_schedul" }}checked{{ end }}>
-                План-график отдела (не реализовано!!!)
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="loss_making_stages"
-                    {{ if containsLock .User.DashboardWidgets "loss_making_stages" }}checked{{ end }}>
-                Убыточные этапы (затраты > стоимость)
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="rp_workload"
-                    {{ if containsLock .User.DashboardWidgets "rp_workload" }}checked{{ end }}>
-                Загрузка РП (кол-во договоров, общая стоимость)
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="stages_deadlines"
-                    {{ if containsLock .User.DashboardWidgets "stages_deadlines" }}checked{{ end }}>
-                Ближайшие дедлайны этапов
-            </label>
-        {{ end }}
-
-        {{/* === РП (ТОЛЬКО СВОИ) === */}}
-        {{ if or (eq .User.RoleCode "rp") (eq .User.RoleCode "admin") (eq .User.RoleCode "director") (eq .User.RoleCode "rp_chief") }}
-            <div style="border-top: 1px solid var(--border); padding-top: 10px; margin-top: 5px;">
-                <strong>Мои проекты (для руководителя проектов)</strong>
-            </div>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="my_contracts"
-                    {{ if containsLock .User.DashboardWidgets "my_contracts" }}checked{{ end }}>
-                Мои договоры (список)
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="my_stages_deadlines"
-                    {{ if containsLock .User.DashboardWidgets "my_stages_deadlines" }}checked{{ end }}>
-                Мои дедлайны этапов
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="my_budget_status"
-                    {{ if containsLock .User.DashboardWidgets "my_budget_status" }}checked{{ end }}>
-                Статус бюджета моих проектов
-            </label>
-        {{ end }}
-
-         {{/* === БУХГАЛТЕР === */}}
-         {{ if or (eq .User.RoleCode "accountant") (eq .User.RoleCode "rp") (eq .User.RoleCode "director") (eq .User.RoleCode "rp_chief") (eq .User.RoleCode "admin") }}
-            <div style="border-top: 1px solid var(--border); padding-top: 10px; margin-top: 5px;">
-                <strong>Финансы (для бухгалтерии)</strong>
-            </div>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="acts_summary"
-                    {{ if containsLock .User.DashboardWidgets "acts_summary" }}checked{{ end }}>
-                Сводка по актам (суммы закрытия)
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="fact_payments"
-                    {{ if containsLock .User.DashboardWidgets "fact_payments" }}checked{{ end }}>
-                Фактические платежи (приход/расход)
-            </label>
-        {{ end }}
-
-        {{/* === ЮРИСТ === */}}
-            <div style="border-top: 1px solid var(--border); padding-top: 10px; margin-top: 5px;">
-                <strong>Документооборот (для юриста)</strong>
-            </div>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="lawyer_attention"
-                    {{ if containsLock .User.DashboardWidgets "lawyer_attention" }}checked{{ end }}>
-                Требуют внимания (на доработке / Правки)
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="lawyer_docs_summary"
-                    {{ if containsLock .User.DashboardWidgets "lawyer_docs_summary" }}checked{{ end }}>
-                Сводка по договорам (договоров в работе)
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="lawyer_doc_flow_events"
-                    {{ if containsLock .User.DashboardWidgets "lawyer_doc_flow_events" }}checked{{ end }}>
-                Последние добавленные документы (лента событий)
-            </label>
- 
-
-        {{/* === АДМИН (ТЕХНИЧЕСКИЙ) === */}}
-        {{ if eq .User.RoleCode "admin" }}
-            <div style="border-top: 1px solid var(--border); padding-top: 10px; margin-top: 5px;">
-                <strong>Система</strong>
-            </div>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="admin_users"
-                    {{ if containsLock .User.DashboardWidgets "admin_users" }}checked{{ end }}>
-                Пользователи (всего/активных)
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" name="dashboard_widgets" value="admin_last_changes"
-                    {{ if containsLock .User.DashboardWidgets "admin_last_changes" }}checked{{ end }}>
-                Последние изменения
-            </label>
-        {{ end }}
-    </div>
-
-    <div class="form-actions" style="margin-top: 15px;">
-        <button type="submit" class="btn btn-primary">Сохранить</button>
-    </div>
-</form>
-
-
+{{ template "settings_dashboard" . }}
 
 <form method="post" action="/settings/privacy" class="form" style="margin-top: 20px; max-width: 520px;">
     <label class="checkbox-row">
@@ -206,5 +58,8 @@
     </div>
 </form>
 
+ 
+<script src="/static/vendor/sortable.min.js"></script>
+<script src="/static/dashboard_settings.js"></script>
 {{ template "layout_footer" . }}
 {{ end }}

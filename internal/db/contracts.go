@@ -52,10 +52,11 @@ func (r *ContractRepo) GetByID(ctx context.Context, id string) (*models.Contract
 
 // ContractFilter — параметры фильтра списка.
 type ContractFilter struct {
-	Search         string // ищем по id, номеру, названию
-	CounterpartyID string
-	StatusCodes    []int16
-	TypeCodes      []string
+	Search            string // ищем по id, номеру, названию
+	CounterpartyID    string
+	StatusCodes       []int16
+	TypeCodes         []string
+	ResponsibleUserID *int64
 }
 
 func (r *ContractRepo) List(ctx context.Context, f ContractFilter) ([]models.Contract, error) {
@@ -82,6 +83,12 @@ func (r *ContractRepo) List(ctx context.Context, f ContractFilter) ([]models.Con
 	if len(f.TypeCodes) > 0 {
 		query += fmt.Sprintf(` AND contract_type = ANY($%d)`, i)
 		args = append(args, f.TypeCodes)
+		i++
+	}
+
+	if f.ResponsibleUserID != nil {
+		query += fmt.Sprintf(` AND responsible_user_id = $%d`, i)
+		args = append(args, *f.ResponsibleUserID)
 		i++
 	}
 
@@ -274,6 +281,30 @@ func (r *ContractRepo) GetResponsibleUserID(ctx context.Context, contractID stri
 		return 0, false
 	}
 	return *id, true
+}
+
+func (r *ContractRepo) ListActiveByResponsible(ctx context.Context, userID int64) ([]models.Contract, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT `+contractColumns+`
+		FROM contracts
+		WHERE responsible_user_id = $1
+		 AND status_code NOT IN (3, 5, 6) -- 3: Закрыт, 5: Не пошло в реализацию
+		ORDER BY created_at DESC
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list contracts by responsible: %w", err)
+	}
+	defer rows.Close()
+
+	var res []models.Contract
+	for rows.Next() {
+		var c models.Contract
+		if err := scanContract(rows, &c); err != nil {
+			return nil, fmt.Errorf("scan contract: %w", err)
+		}
+		res = append(res, c)
+	}
+	return res, rows.Err()
 }
 
 type ImportStageData struct {

@@ -1,0 +1,42 @@
+{{ define "dashboard_my_contracts" }}
+<div class="dashboard-widget">
+    <div class="widget-header">
+        <h3>Мои договоры</h3>
+        <a href="/contracts?responsible={{ .User.ID }}" class="btn btn-sm">Все мои договоры</a>
+    </div>
+    <div class="widget-body">
+        {{ if .MyContracts }}
+            <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
+                <thead>
+                    <tr>
+                        <th style="width: 60px;">ID</th>
+                        <th>Наименование</th>
+                        <th class="num" style="width: 120px;">Стоимость</th>
+                        <th class="num" style="width: 120px;">Закрыто</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {{ range .MyContracts }}
+                    <tr>
+                        <td><a href="/contracts/{{ .Contract.ID }}">{{ .Contract.ID }}</a></td>
+                        <td>
+                            <!-- Сначала название -->
+                            <div title="{{ .Contract.WorkName }}" style="font-weight: 500;">
+                                {{ .Contract.ShortName }}
+                                <span class="tag tag-status tag-status-{{ .Contract.StatusCode }}">
+                                    {{ statusName $.ContractStatuses .Contract.StatusCode }}
+                                </span>
+                            </div>
+                        </td>
+                        <td class="num">{{ money .Totals.TotalCost }}</td>
+                        <td class="num">{{ money .Totals.TotalClosed }}</td>
+                    </tr>
+                {{ end }}
+                </tbody>
+            </table>
+        {{ else }}
+            <p class="muted">У вас пока нет назначенных договоров.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

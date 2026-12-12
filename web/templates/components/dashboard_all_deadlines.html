@@ -1,0 +1,47 @@
+{{ define "dashboard_all_deadlines" }}
+<div class="dashboard-widget">
+    <div class="widget-header">
+        <h3>Все дедлайны этапов</h3>
+        <div class="stage-toggle">
+            <a href="?days=7" class="btn btn-sm {{ if eq $.CurrentDays 7 }}active{{ end }}">7 дн</a>
+            <a href="?days=14" class="btn btn-sm {{ if eq $.CurrentDays 14 }}active{{ end }}">14 дн</a>
+            <a href="?days=30" class="btn btn-sm {{ if eq $.CurrentDays 30 }}active{{ end }}">30 дн</a>
+            <a href="?days=60" class="btn btn-sm {{ if eq $.CurrentDays 60 }}active{{ end }}">60 дн</a>
+        </div>
+    </div>
+    <div class="widget-body">
+        {{ if .AllDeadlines }}
+            <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
+                <thead>
+                    <tr>
+                        <th>Срок</th>
+                        <th>Договор</th>
+                        <th>Этап</th>
+                        <th>Статус</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {{ range .AllDeadlines }}
+                    <tr>
+                        <td>
+                            {{ if .CloseDatePlan }}
+                                {{ if .CloseDatePlan.Before $.Today }}
+                                    <span class="text-danger" title="Просрочен">{{ .CloseDatePlan.Format "02.01.2006" }}</span>
+                                {{ else }}
+                                    {{ .CloseDatePlan.Format "02.01.2006" }}
+                                {{ end }}
+                            {{ end }}
+                        </td>
+                        <td><a href="/contracts/{{ .ContractID }}">{{ .ContractID }}</a></td>
+                        <td><a href="/contracts/{{ .ContractID }}/stages/{{ .GUID }}/edit">{{ .StageNumber }}. {{ .Name }}</a></td>
+                        <td>{{ call $.StageStatusName .StatusCode }}</td>
+                    </tr>
+                {{ end }}
+                </tbody>
+            </table>
+        {{ else }}
+            <p class="muted">Нет ближайших дедлайнов.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

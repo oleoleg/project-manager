@@ -1865,3 +1865,89 @@ html[data-theme="dark"] .doc-badge--stage-review {
     display: block;
     margin-top: 2px;
 }
+
+
+/* Стили для виджетов в настройках */
+.widget-item {
+    font-size: 13px; /* Уменьшаем шрифт */
+    padding: 6px 10px !important;
+}
+
+.widget-category-badge {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 10px;
+    margin-left: 8px;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Цвета категорий */
+.cat-my-projects { background: #dcfce7; color: #166534; }
+.cat-staff { background: #fef3c7; color: #92400e; }
+.cat-directorate { background: #e5f4bd; color: #66920e; }
+.cat-analytics { background: #dbeafe; color: #1e40af; }
+.cat-finance { background: #fce7f3; color: #9d174d; }
+.cat-lawyer { background: #e0e7ff; color: #3730a3; }
+.cat-base { background: #e2e8f0; color: #475569; }
+
+/* Темная тема */
+body.theme-dark .cat-base { background: #334155; color: #cbd5e1; }
+body.theme-dark .cat-analytics { background: #1e3a8a; color: #bfdbfe; }
+body.theme-dark .cat-staff { background: #78350f; color: #fde68a; }
+body.theme-dark .cat-my-projects { background: #14532d; color: #bbf7d0; }
+body.theme-dark .cat-finance { background: #831843; color: #fbcfe8; }
+body.theme-dark .cat-lawyer { background: #312e81; color: #c7d2fe; }
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+    gap: 20px;
+    margin-top: 20px;
+}
+
+.dashboard-widget {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.widget-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-alt);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.widget-header h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.widget-body {
+    padding: 16px;
+    flex: 1;
+}
+
+/* Теги для статусов договоров */
+.tag-status-0 { background: var(--surface-soft); color: var(--text-mid); border-color: transparent; } /* Заключение */
+.tag-status-1 { background: #fff3cd; color: #856404; border-color: transparent; } /* В работе */
+.tag-status-2 { background: #cfe2ff; color: #084298; border-color: transparent; } /* Закрытие */
+.tag-status-3 { background: #d4edda; color: #155724; border-color: transparent; } /* Закрыт */
+.tag-status-4 { background: #f8d7da; color: #721c24; border-color: transparent; } /* Закрыт с долгами */
+.tag-status-5 { background: var(--surface-soft); color: var(--text-soft); } /* Не пошло в реализацию */
+
+/* Темная тема для тегов договоров */
+html[data-theme="dark"] .tag-status-0 { background: #343a47; color: #c2c8d2; }
+html[data-theme="dark"] .tag-status-1 { background: #4a3c14; color: #ffe9a8; }
+html[data-theme="dark"] .tag-status-2 { background: #1a2f4a; color: #a9c7f0; }
+html[data-theme="dark"] .tag-status-3 { background: #1f3d2a; color: #9fe0b3; }
+html[data-theme="dark"] .tag-status-4 { background: #3a2027; color: #ff9aa5; }
+html[data-theme="dark"] .tag-status-5 { background: #2f3542; color: #6b7688; }

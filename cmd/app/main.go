@@ -186,6 +186,21 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			}
 			return id
 		},
+		"shortName": func(fullName string) string {
+			parts := strings.Fields(fullName)
+			if len(parts) == 0 {
+				return ""
+			}
+			if len(parts) == 1 {
+				return parts[0]
+			}
+			if len(parts) == 2 {
+				// "Фамилия Имя" -> "Фамилия И."
+				return parts[0] + " " + string([]rune(parts[1])[:1]) + "."
+			}
+			// "Фамилия Имя Отчество" -> "Фамилия И.О."
+			return parts[0] + " " + string([]rune(parts[1])[:1]) + "." + string([]rune(parts[2])[:1]) + "."
+		},
 		"add": func(a, b float64) float64 { return a + b },
 		"sub": func(a, b float64) float64 { return a - b },
 		"mul": func(a, b float64) float64 { return a * b },
@@ -207,6 +222,19 @@ func startHTTPServer(stopCh <-chan struct{}) {
 				}
 			}
 			return res
+		},
+		"dict": func(values ...interface{}) map[string]interface{} {
+			dict := make(map[string]interface{})
+			for i := 0; i < len(values); i += 2 {
+				key, ok := values[i].(string)
+				if !ok {
+					continue
+				}
+				if i+1 < len(values) {
+					dict[key] = values[i+1]
+				}
+			}
+			return dict
 		},
 	})
 
@@ -281,7 +309,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	// 7. Хендлеры
 	// =====================================================
 	authH := handlers.NewAuthHandler(authSvc, sessMgr, tmpl)
-	dashH := handlers.NewDashboardHandler(tmpl)
+	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, tmpl)
 	settingsH := handlers.NewSettingsHandler(userSvc, tmpl)
 	counterpartyH := handlers.NewCounterpartyHandler(counterpartySvc, tmpl)
 	contractH := handlers.NewContractHandler(contractSvc, counterpartySvc, stageSvc, stageCostSvc, budgetSvc, tmpl)

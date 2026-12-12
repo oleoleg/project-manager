@@ -1,7 +1,34 @@
 {{ define "dashboard.html" }}
 {{ template "layout_header" . }}
-<h2>Добро пожаловать, {{ .User.FullName }}</h2>
-<p>Роль: <strong>{{ .RoleName }}</strong></p>
-<p>Начни с раздела <a href="/counterparties">Контрагенты</a>.</p>
+
+<div class="page-header">
+    <h2>Ваш Дашборд</h2>
+    <p class="muted">Страничка в разработке</p>
+</div>
+
+<div class="dashboard-grid">
+    {{ range .Widgets }}
+        {{ if eq . "my_contracts" }}
+            {{ template "dashboard_my_contracts" $ }}
+
+        {{ else if eq . "my_stages_deadlines" }}
+            {{ template "dashboard_my_deadlines" $ }}
+            
+        {{ else if eq . "stages_deadlines" }} 
+            {{ template "dashboard_all_deadlines" $ }}
+
+        {{ end }}
+        
+                    {{/* 
+                    {{ else if eq . "contracts_stats" }}
+                        {{ template "dashboard_contracts_stats" $ }}
+                    {{ else if eq . "acts_summary" }}
+                        {{ template "dashboard_acts_summary" $ }}
+                    {{ else if eq . "profit_work_kind_chart" }}
+                        {{ template "dashboard_profit_chart" $ }}
+                    */}}
+    {{ end }}
+</div>
+
 {{ template "layout_footer" . }}
 {{ end }}

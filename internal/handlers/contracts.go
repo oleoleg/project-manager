@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -68,12 +67,19 @@ func (h *ContractHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	f.StatusCodes = statusCodes
 
-	// Парсим типы договоров (новое)
+	// Парсим типы договоров
 	var typeCodes []string
 	if tc := q.Get("type"); tc != "" {
 		typeCodes = strings.Split(tc, ",")
 	}
 	f.TypeCodes = typeCodes
+
+	// Парсим по ответственному
+	if respIDStr := q.Get("responsible"); respIDStr != "" {
+		if respID, err := strconv.ParseInt(respIDStr, 10, 64); err == nil {
+			f.ResponsibleUserID = &respID
+		}
+	}
 
 	typesList := models.GetContractTypes()
 
@@ -85,14 +91,43 @@ func (h *ContractHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	counterparties, _ := h.cpSvc.List(r.Context(), "")
+	// Загружаем всех пользователей и делаем мапу для быстрого поиска
+	users, _ := h.svc.ListActiveUsers(r.Context())
+	usersMap := make(map[int64]models.User)
+	for _, u := range users {
+		usersMap[u.ID] = u
+	}
 
 	data := BaseData(r, "Договоры")
 	data["List"] = list
 	data["ContractStatuses"] = models.GetContractStatuses()
 	data["Types"] = models.GetContractTypes()
 	data["Counterparties"] = counterparties
+	data["Users"] = users
 	data["Search"] = f.Search
 	data["FilterCounterparty"] = f.CounterpartyID
+	data["FilterResponsible"] = q.Get("responsible")
+	data["RespNameFunc"] = func(id *int64) string {
+		if id == nil {
+			return "—"
+		}
+		u, ok := usersMap[*id]
+		if !ok {
+			return "—"
+		}
+
+		parts := strings.Fields(u.FullName)
+		if len(parts) == 0 {
+			return ""
+		}
+		if len(parts) == 1 {
+			return parts[0]
+		}
+		if len(parts) == 2 {
+			return parts[0] + " " + string([]rune(parts[1])[:1]) + "."
+		}
+		return parts[0] + " " + string([]rune(parts[1])[:1]) + "." + string([]rune(parts[2])[:1]) + "."
+	}
 
 	data["TypeNameFunc"] = func(code string) string {
 		return findTypeName(typesList, code)
@@ -146,7 +181,6 @@ func (h *ContractHandler) Show(w http.ResponseWriter, r *http.Request) {
 		}
 		return ""
 	}
-	data["Today"] = time.Now()
 	data["CostTotals"] = costTotals
 	data["PlanExpenses"] = planExpenses
 	data["IsPlanApproved"] = isPlanApproved

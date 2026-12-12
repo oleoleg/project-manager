@@ -119,6 +119,10 @@ func (s *ContractService) GetResponsibleUserID(ctx context.Context, contractID s
 	return s.repo.GetResponsibleUserID(ctx, contractID)
 }
 
+func (s *ContractService) ListActiveByResponsible(ctx context.Context, userID int64) ([]models.Contract, error) {
+	return s.repo.ListActiveByResponsible(ctx, userID)
+}
+
 type ContractStageRow struct {
 	StageNumber       string
 	StageName         string
