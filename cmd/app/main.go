@@ -322,7 +322,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	reportsH := handlers.NewReportsHandler(reportsSvc, contractSvc, tmpl)
 	docH := handlers.NewDocumentHandler(docSvc, contractSvc, counterpartySvc, tmpl)
 	serverSettingsH := handlers.NewServerSettingsHandler(serverSettingsSvc, baseDir, tmpl)
-	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, tmpl)
+	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, actSvc, tmpl)
 
 	// =====================================================
 	// 8. Роутер

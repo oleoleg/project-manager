@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/oleoleg/project-manager/internal/db"
 	"github.com/oleoleg/project-manager/internal/middleware"
@@ -18,14 +19,16 @@ type DashboardHandler struct {
 	contractSvc *services.ContractService
 	stageSvc    *services.StageService
 	budgetSvc   *services.BudgetService
+	actSvc      *services.ActService
 	tmpl        *template.Template
 }
 
-func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, tmpl *template.Template) *DashboardHandler {
+func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, actSvc *services.ActService, tmpl *template.Template) *DashboardHandler {
 	return &DashboardHandler{
 		contractSvc: contractSvc,
 		stageSvc:    stageSvc,
 		budgetSvc:   budgetSvc,
+		actSvc:      actSvc,
 		tmpl:        tmpl,
 	}
 }
@@ -199,6 +202,82 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 			log.Printf("dashboard: get pending approvals: %v", err)
 		}
 		data["PendingApprovals"] = pending
+	}
+
+	// 8. Сводка по актам
+	if widgetMap["acts_summary"] {
+		yearStr := r.URL.Query().Get("year")
+		year := time.Now().Year()
+		if y, err := strconv.Atoi(yearStr); err == nil && y > 2000 {
+			year = y
+		}
+		data["ActsYear"] = year
+		data["PrevYear"] = year - 1
+		data["NextYear"] = year + 1
+
+		stats, err := h.actSvc.GetStats(r.Context(), year)
+		if err != nil {
+			log.Printf("dashboard: get acts stats: %v", err)
+		}
+		data["ActsStats"] = stats
+	}
+
+	// 9. График прибыли по видам работ
+	if widgetMap["profit_work_kind_chart"] {
+		yearStr := r.URL.Query().Get("year")
+		year := time.Now().Year()
+		if y, err := strconv.Atoi(yearStr); err == nil && y > 2000 {
+			year = y
+		}
+		data["ProfitYear"] = year
+		data["ProfitPrevYear"] = year - 1
+		data["ProfitNextYear"] = year + 1
+
+		profits, err := h.stageSvc.GetProfitByWorkKind(r.Context(), year)
+		if err != nil {
+			log.Printf("dashboard: get profit by work kind: %v", err)
+		}
+
+		var chartLabels []string
+		var chartData []float64
+		for _, p := range profits {
+			chartLabels = append(chartLabels, p.WorkKind)
+			chartData = append(chartData, p.Profit)
+		}
+
+		labelsJSON, _ := json.Marshal(chartLabels)
+		dataJSON, _ := json.Marshal(chartData)
+		data["ProfitChartLabels"] = string(labelsJSON)
+		data["ProfitChartData"] = string(dataJSON)
+	}
+
+	// 10. График затрат по видам операций
+	if widgetMap["cost_operation_chart"] {
+		yearStr := r.URL.Query().Get("year")
+		year := time.Now().Year()
+		if y, err := strconv.Atoi(yearStr); err == nil && y > 2000 {
+			year = y
+		}
+		data["CostsYear"] = year
+		data["CostsPrevYear"] = year - 1
+		data["CostsNextYear"] = year + 1
+
+		costs, err := h.stageSvc.GetCostsByOperation(r.Context(), year)
+		if err != nil {
+			log.Printf("dashboard: get costs by operation: %v", err)
+		}
+
+		var chartLabels []string
+		var chartData []float64
+		for _, c := range costs {
+			chartLabels = append(chartLabels, c.OperationType)
+			chartData = append(chartData, c.Amount)
+		}
+
+		labelsJSON, _ := json.Marshal(chartLabels)
+		dataJSON, _ := json.Marshal(chartData)
+		data["CostsChartLabels"] = string(labelsJSON)
+		data["CostsChartData"] = string(dataJSON)
 	}
 
 	// ... остальные виджеты по аналогии ...

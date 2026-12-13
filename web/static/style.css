@@ -1923,6 +1923,7 @@ body.theme-dark .cat-lawyer { background: #312e81; color: #c7d2fe; }
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    scroll-margin-top: 80px; 
 }
 
 .widget-header {

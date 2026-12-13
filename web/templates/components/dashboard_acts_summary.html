@@ -1,0 +1,39 @@
+{{ define "dashboard_acts_summary" }}
+<div class="dashboard-widget" id="widget-acts-summary">
+    <div class="widget-header">
+        <h3>Сводка по актам</h3>
+        <div class="stage-toggle">
+            <!-- Кнопка "назад" -->
+            <a href="?year={{ .PrevYear }}#widget-acts-summary" class="btn btn-sm" title="Предыдущий год">&lt;</a>
+            <!-- Текущий год -->
+            <span class="btn btn-sm" style="cursor: default; background: var(--surface);">{{ .ActsYear }}</span>
+            <!-- Кнопка "вперед" -->
+            <a href="?year={{ .NextYear }}#widget-acts-summary" class="btn btn-sm" title="Следующий год">&gt;</a>
+        </div>
+    </div>
+    <div class="widget-body">
+        {{ if .ActsStats }}
+            <div class="totals" style="margin-bottom: 0;">
+                <div class="total-card" style="min-width: 120px;">
+                    <span>Всего актов</span>
+                    <strong>{{ .ActsStats.TotalCount }}</strong>
+                </div>
+                <div class="total-card" style="min-width: 140px;">
+                    <span>Общая сумма</span>
+                    <strong>{{ money0 .ActsStats.TotalAmount }}</strong>
+                </div>
+                <div class="total-card" style="min-width: 140px;">
+                    <span>За {{ .ActsYear }} год</span>
+                    <strong style="color: #28a745;">{{ money0 .ActsStats.CurrentMonthAmt }}</strong>
+                </div>
+                <div class="total-card" style="min-width: 140px;">
+                    <span>Ожидают подписания</span>
+                    <strong style="color: #e74c3c;">{{ .ActsStats.UnassignedCount }}</strong>
+                </div>
+            </div>
+        {{ else }}
+            <p class="muted">Нет данных по актам.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

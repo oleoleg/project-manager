@@ -498,3 +498,111 @@ func (r *StageRepo) GetLossMakingStages(ctx context.Context) ([]LossMakingStage,
 	}
 	return res, rows.Err()
 }
+
+type WorkKindProfit struct {
+	WorkKind string
+	Profit   float64
+}
+
+func (r *StageRepo) GetProfitByWorkKind(ctx context.Context, year int) ([]WorkKindProfit, error) {
+	// Считаем прибыль = (Стоимость этапа * доля вида работ в этапе) - Затраты по этому виду работ
+	// Но так как у нас cost (стоимость этапа) общая, а работы разные,
+	// проще считать так: Продажа по виду работ (sc.work_sale) - Затраты по виду работ.
+	// Прибыль = WorkSale + EquipmentSale - (FOT + Накладные + Командировки + Субподряд + Комиссия + Оборудование себест. + Другое).
+
+	query := `
+		SELECT 
+			sc.work_kind,
+			COALESCE(SUM(
+				sc.work_sale + sc.equipment_sale - (
+					sc.fot_plan + 
+					sc.travel_expenses + 
+					sc.equipment_cost + 
+					sc.subcontract + 
+					sc.commission + 
+					sc.other_expenses + 
+					(sc.fot_plan * COALESCE(bs.overhead_rate, 1.2))
+				)
+			), 0) as profit
+		FROM stage_costs sc
+		JOIN stages s ON s.guid = sc.stage_guid
+		LEFT JOIN budget_settings bs ON bs.contract_id = s.contract_id
+		WHERE s.status_code NOT IN (5) -- Исключаем гарантию
+		  AND EXTRACT(YEAR FROM COALESCE(s.close_date_plan, s.created_at)) = $1
+		GROUP BY sc.work_kind
+		HAVING sc.work_kind <> 'Комплексный'
+		ORDER BY profit DESC
+	`
+	rows, err := r.pool.Query(ctx, query, year)
+	if err != nil {
+		return nil, fmt.Errorf("get profit by work kind: %w", err)
+	}
+	defer rows.Close()
+
+	var res []WorkKindProfit
+	for rows.Next() {
+		var w WorkKindProfit
+		if err := rows.Scan(&w.WorkKind, &w.Profit); err != nil {
+			return nil, err
+		}
+		res = append(res, w)
+	}
+	return res, rows.Err()
+}
+
+type OperationCost struct {
+	OperationType string
+	Amount        float64
+}
+
+func (r *StageRepo) GetCostsByOperation(ctx context.Context, year int) ([]OperationCost, error) {
+	query := `
+		WITH costs AS (
+			SELECT 
+				sc.fot_plan AS salary,
+				sc.fot_plan * COALESCE(bs.overhead_rate, 1.0) AS overhead,
+				sc.travel_expenses AS travel,
+				sc.equipment_cost AS equipment,
+				sc.subcontract AS subcontract,
+				sc.commission AS commission,
+				sc.other_expenses AS other
+			FROM stage_costs sc
+			JOIN stages s ON s.guid = sc.stage_guid
+			LEFT JOIN budget_settings bs ON bs.contract_id = s.contract_id
+			WHERE s.status_code NOT IN (5) -- Исключаем гарантию
+			  AND EXTRACT(YEAR FROM COALESCE(s.close_date_plan, s.created_at))::int = $1
+		)
+		SELECT 'Зарплата сотрудникам', COALESCE(SUM(salary), 0) FROM costs
+		UNION ALL
+		SELECT 'Накладные', COALESCE(SUM(overhead), 0) FROM costs
+		UNION ALL
+		SELECT 'Командировки', COALESCE(SUM(travel), 0) FROM costs
+		UNION ALL
+		SELECT 'Закупка по договору', COALESCE(SUM(equipment), 0) FROM costs
+		UNION ALL
+		SELECT 'Субподрядчики', COALESCE(SUM(subcontract), 0) FROM costs
+		UNION ALL
+		SELECT 'Комиссия', COALESCE(SUM(commission), 0) FROM costs
+		UNION ALL
+		SELECT 'Другое (расходы)', COALESCE(SUM(other), 0) FROM costs
+		ORDER BY 2 DESC
+	`
+	rows, err := r.pool.Query(ctx, query, year)
+	if err != nil {
+		return nil, fmt.Errorf("get costs by operation: %w", err)
+	}
+	defer rows.Close()
+
+	var res []OperationCost
+	for rows.Next() {
+		var o OperationCost
+		if err := rows.Scan(&o.OperationType, &o.Amount); err != nil {
+			return nil, err
+		}
+		// Пропускаем строки с нулевой суммой, чтобы график не забивался пустыми секторами
+		if o.Amount > 0 {
+			res = append(res, o)
+		}
+	}
+	return res, rows.Err()
+}

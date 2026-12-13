@@ -337,3 +337,47 @@ func (r *ActRepo) UpdateAttachment(ctx context.Context, a *models.ActAttachment)
 	}
 	return nil
 }
+
+type ActStats struct {
+	TotalCount      int
+	TotalAmount     float64
+	CurrentMonthAmt float64
+	UnassignedCount int // Акты без даты подписания
+}
+
+func (r *ActRepo) GetStats(ctx context.Context, year int) (*ActStats, error) {
+	stats := &ActStats{}
+
+	// 1. Общее количество и сумма (за все время)
+	err := r.pool.QueryRow(ctx, `
+		SELECT COUNT(*), COALESCE(SUM(amount), 0) 
+		FROM acts
+	`).Scan(&stats.TotalCount, &stats.TotalAmount)
+	if err != nil {
+		return nil, fmt.Errorf("get acts total stats: %w", err)
+	}
+
+	// 2. Сумма за текущий месяц выбранного года
+	err = r.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(amount), 0) 
+		FROM acts 
+		WHERE sign_date IS NOT NULL 
+		  AND EXTRACT(YEAR FROM sign_date) = $1
+		  AND EXTRACT(MONTH FROM sign_date) = EXTRACT(MONTH FROM CURRENT_DATE)
+	`, year).Scan(&stats.CurrentMonthAmt)
+	if err != nil {
+		return nil, fmt.Errorf("get acts month stats: %w", err)
+	}
+
+	// 3. Количество актов без даты подписания в выбранном году (или за все время? Давай за все время, так как они "висят")
+	err = r.pool.QueryRow(ctx, `
+		SELECT COUNT(*) 
+		FROM acts 
+		WHERE sign_date IS NULL
+	`).Scan(&stats.UnassignedCount)
+	if err != nil {
+		return nil, fmt.Errorf("get unassigned acts count: %w", err)
+	}
+
+	return stats, nil
+}

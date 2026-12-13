@@ -280,3 +280,7 @@ func (s *ActService) UpdateAttachment(ctx context.Context, a *models.ActAttachme
 	}
 	return s.repo.UpdateAttachment(ctx, a)
 }
+
+func (s *ActService) GetStats(ctx context.Context, year int) (*db.ActStats, error) {
+	return s.repo.GetStats(ctx, year)
+}

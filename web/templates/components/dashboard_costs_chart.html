@@ -1,0 +1,25 @@
+{{ define "dashboard_costs_chart" }}
+<div class="dashboard-widget" id="widget-costs-chart">
+    <div class="widget-header">
+        <h3>Затраты по видам операций</h3>
+        <div class="stage-toggle">
+            <a href="?year={{ .CostsPrevYear }}#widget-costs-chart" class="btn btn-sm" title="Предыдущий год">&lt;</a>
+            <span class="btn btn-sm" style="cursor: default; background: var(--surface);">{{ .CostsYear }}</span>
+            <a href="?year={{ .CostsNextYear }}#widget-costs-chart" class="btn btn-sm" title="Следующий год">&gt;</a>
+        </div>
+    </div>
+    <div class="widget-body" style="height: 300px; position: relative;">
+        {{ if .CostsChartLabels }}
+            <canvas id="costsOperationChart" 
+                    data-labels="{{ .CostsChartLabels | safeHTML }}" 
+                    data-values="{{ .CostsChartData | safeHTML }}">
+            </canvas>
+        {{ else }}
+            <p class="muted">Нет данных для построения графика.</p>
+        {{ end }}
+    </div>
+</div>
+
+<script src="/static/vendor/chart.umd.min.js"></script>
+<script src="/static/dashboard_costs_chart.js"></script>
+{{ end }}

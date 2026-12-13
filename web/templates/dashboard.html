@@ -29,6 +29,15 @@
         {{ else if eq . "budget_approval" }}
             {{ template "dashboard_budget_approval" $ }}
 
+        {{ else if eq . "acts_summary" }}
+            {{ template "dashboard_acts_summary" $ }}
+
+        {{ else if eq . "profit_work_kind_chart" }}
+            {{ template "dashboard_profit_chart" $ }}
+
+        {{ else if eq . "cost_operation_chart" }}
+            {{ template "dashboard_costs_chart" $ }}
+
         {{ end }}
     {{ end }}
 </div>

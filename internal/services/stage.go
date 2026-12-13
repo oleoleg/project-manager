@@ -112,3 +112,11 @@ func (s *StageService) GetUpcomingDeadlines(ctx context.Context, userID int64, d
 func (s *StageService) GetLossMakingStages(ctx context.Context) ([]db.LossMakingStage, error) {
 	return s.repo.GetLossMakingStages(ctx)
 }
+
+func (s *StageService) GetProfitByWorkKind(ctx context.Context, year int) ([]db.WorkKindProfit, error) {
+	return s.repo.GetProfitByWorkKind(ctx, year)
+}
+
+func (s *StageService) GetCostsByOperation(ctx context.Context, year int) ([]db.OperationCost, error) {
+	return s.repo.GetCostsByOperation(ctx, year)
+}
