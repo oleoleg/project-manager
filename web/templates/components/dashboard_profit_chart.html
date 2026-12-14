@@ -8,12 +8,17 @@
             <a href="?year={{ .ProfitNextYear }}#widget-profit-chart" class="btn btn-sm" title="Следующий год">&gt;</a>
         </div>
     </div>
-    <div class="widget-body" style="height: 300px; position: relative;">
+    <div class="widget-body">
         {{ if .ProfitChartLabels }}
-            <canvas id="profitWorkKindChart" 
-                    data-labels="{{ .ProfitChartLabels | safeHTML }}" 
-                    data-values="{{ .ProfitChartData | safeHTML }}">
-            </canvas>
+            <!-- Отдельный контейнер ТОЛЬКО для графика, с фиксированной высотой -->
+            <div style="height: 250px; position: relative;">
+                <canvas id="profitWorkKindChart" 
+                        data-labels="{{ .ProfitChartLabels | safeHTML }}" 
+                        data-values="{{ .ProfitChartData | safeHTML }}">
+                </canvas>
+            </div>
+            <!-- Легенда — вне фиксированного контейнера -->
+            <div id="profit-legend-container" style="margin-top: 15px;"></div>
         {{ else }}
             <p class="muted">Нет данных для построения графика.</p>
         {{ end }}
