@@ -1,0 +1,26 @@
+{{ define "dashboard_widgets_list" }}
+    {{ $data := .Data }}
+    {{ range .Widgets }}
+        {{ if eq . "my_contracts" }}
+            {{ template "dashboard_my_contracts" $data }}
+        {{ else if eq . "my_stages_deadlines" }}
+            {{ template "dashboard_my_deadlines" $data }}
+        {{ else if eq . "stages_deadlines" }} 
+            {{ template "dashboard_all_deadlines" $data }}
+        {{ else if eq . "contracts_stats" }}
+            {{ template "dashboard_contracts_stats" $data }}
+        {{ else if eq . "rp_workload" }}
+            {{ template "dashboard_rp_workload" $data }}
+        {{ else if eq . "loss_making_stages" }}
+            {{ template "dashboard_loss_stages" $data }}
+        {{ else if eq . "budget_approval" }}
+            {{ template "dashboard_budget_approval" $data }}
+        {{ else if eq . "acts_summary" }}
+            {{ template "dashboard_acts_summary" $data }}
+        {{ else if eq . "profit_work_kind_chart" }}
+            {{ template "dashboard_profit_chart" $data }}
+        {{ else if eq . "cost_operation_chart" }}
+            {{ template "dashboard_costs_chart" $data }}
+        {{ end }}
+    {{ end }}
+{{ end }}

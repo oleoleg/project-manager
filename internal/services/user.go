@@ -169,6 +169,10 @@ func (s *UserService) SetDashboardWidgets(ctx context.Context, userID int64, wid
 	return s.repo.UpdateDashboardWidgets(ctx, userID, widgets)
 }
 
+func (s *UserService) SetDashboardLayout(ctx context.Context, userID int64, layout string) error {
+	return s.repo.UpdateDashboardLayout(ctx, userID, layout)
+}
+
 func (s *UserService) Delete(ctx context.Context, userID, currentUserID int64) error {
 	if userID == currentUserID {
 		return ErrCannotDeleteYourself

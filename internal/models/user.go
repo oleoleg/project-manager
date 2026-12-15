@@ -11,6 +11,7 @@ type User struct {
 	IsActive          bool
 	Theme             string
 	DashboardWidgets  string // список виджетов через запятую
+	DashboardLayout   string // "2", "3", "list"
 	HideFinancials    bool
 	CheckContractPath bool
 	CreatedAt         time.Time

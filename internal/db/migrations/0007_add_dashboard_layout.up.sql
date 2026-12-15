@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN dashboard_layout TEXT NOT NULL DEFAULT '2';

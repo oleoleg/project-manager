@@ -1961,3 +1961,94 @@ html[data-theme="dark"] .tag-status-2 { background: #1a2f4a; color: #a9c7f0; }
 html[data-theme="dark"] .tag-status-3 { background: #1f3d2a; color: #9fe0b3; }
 html[data-theme="dark"] .tag-status-4 { background: #3a2027; color: #ff9aa5; }
 html[data-theme="dark"] .tag-status-5 { background: #2f3542; color: #6b7688; }
+
+
+
+/* Контейнер для колонок */
+.dashboard-columns {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-top: 20px;
+    align-items: flex-start;
+}
+
+.dashboard-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+
+/* 2 колонки (по умолчанию) */
+.dashboard-columns.layout-2 .dashboard-col {
+    flex: 1 1 calc(50% - 20px);
+}
+
+/* 3 колонки */
+.dashboard-columns.layout-3 .dashboard-col {
+    flex: 1 1 calc(33.33% - 20px);
+}
+
+/* Список (1 колонка) */
+.dashboard-columns.layout-list {
+    flex-direction: column;
+}
+.dashboard-columns.layout-list .dashboard-col {
+    flex: none;
+    width: 100%;
+}
+
+/* Адаптивность: на узких экранах 2-3 колонки схлопываются в 1 */
+@media (max-width: 1000px) {
+    .dashboard-columns {
+        flex-direction: column;
+    }
+    .dashboard-columns.layout-3 .dashboard-col {
+        flex: none;
+        width: 100%;
+    }
+}
+
+
+/* Цветные полоски слева для виджетов */
+.dashboard-widget {
+    border-left: 4px solid var(--accent); /* По умолчанию — синий акцент */
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.dashboard-widget:hover {
+    box-shadow: var(--shadow-lg);
+    transform: translateY(-2px);
+}
+
+/* Категории виджетов (по data-category) */
+.dashboard-widget[data-category="base"] { border-left-color: #475569; }
+.dashboard-widget[data-category="analytics"] { border-left-color: #40739e; }
+.dashboard-widget[data-category="staff"] { border-left-color: #92400e; }
+.dashboard-widget[data-category="directorate"] { border-left-color: #66920e; }
+.dashboard-widget[data-category="my-projects"] { border-left-color: #166534; }
+.dashboard-widget[data-category="finance"] { border-left-color: #9d174d; }
+.dashboard-widget[data-category="lawyer"] { border-left-color: #3730a3; }
+
+/* Для тёмной темы можно сделать чуть ярче */
+html[data-theme="dark"] .dashboard-widget[data-category="base"] { border-left-color: #cbd5e1; }
+html[data-theme="dark"] .dashboard-widget[data-category="analytics"] { border-left-color: #bfdbfe; }
+html[data-theme="dark"] .dashboard-widget[data-category="staff"] { border-left-color: #fde68a; }
+html[data-theme="dark"] .dashboard-widget[data-category="directorate"] { border-left-color: #c7d2fe; }
+html[data-theme="dark"] .dashboard-widget[data-category="my-projects"] { border-left-color: #bbf7d0; }
+html[data-theme="dark"] .dashboard-widget[data-category="finance"] { border-left-color: #fbcfe8; }
+html[data-theme="dark"] .dashboard-widget[data-category="lawyer"] { border-left-color: #c7d2fe; }
+
+
+/* Плавная анимация при загрузке  */
+@keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.dashboard-widget {
+    animation: fadeInUp 0.35s ease-out;
+}

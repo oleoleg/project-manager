@@ -20,15 +20,17 @@ type DashboardHandler struct {
 	stageSvc    *services.StageService
 	budgetSvc   *services.BudgetService
 	actSvc      *services.ActService
+	userSvc     *services.UserService
 	tmpl        *template.Template
 }
 
-func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, actSvc *services.ActService, tmpl *template.Template) *DashboardHandler {
+func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, actSvc *services.ActService, userSvc *services.UserService, tmpl *template.Template) *DashboardHandler {
 	return &DashboardHandler{
 		contractSvc: contractSvc,
 		stageSvc:    stageSvc,
 		budgetSvc:   budgetSvc,
 		actSvc:      actSvc,
+		userSvc:     userSvc,
 		tmpl:        tmpl,
 	}
 }
@@ -51,17 +53,64 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 		widgets = strings.Split(u.DashboardWidgets, ",")
 	}
 
-	// 2. ПЕРЕДАЕМ ИХ В ШАБЛОН (именно этот массив будет крутить range)
+	// 2. ЧИТАЕМ ВИД РАСКЛАДКИ
+	layout := r.URL.Query().Get("layout")
+	if layout == "" {
+		// В URL не указан — берём из профиля пользователя (БД)
+		layout = u.DashboardLayout
+		if layout == "" {
+			layout = "2"
+		}
+	}
+	// Валидация допустимых значений
+	if layout != "2" && layout != "3" && layout != "list" {
+		layout = "2"
+	}
+	data["Layout"] = layout
+
+	// Если layout пришёл из URL и отличается от сохранённого — сохраняем в БД
+	if r.URL.Query().Get("layout") != "" && layout != u.DashboardLayout {
+		if err := h.userSvc.SetDashboardLayout(r.Context(), u.ID, layout); err != nil {
+			log.Printf("dashboard: save layout: %v", err)
+		}
+	}
+
+	// 3. РАСПРЕДЕЛЯЕМ ВИДЖЕТЫ ПО КОЛОНКАМ В ЗАВИСИМОСТИ ОТ ВИДА
+	if layout == "list" {
+		// Для списка — все в одну колонку
+		data["WidgetsLeft"] = widgets
+		data["WidgetsRight"] = nil
+	} else {
+		cols := 2
+		if layout == "3" {
+			cols = 3
+		}
+		// Разбиваем на cols колонок
+		columns := make([][]string, cols)
+		for i, w := range widgets {
+			columns[i%cols] = append(columns[i%cols], w)
+		}
+		// Передаем в шаблон (для 2 колонок — WidgetsLeft/WidgetsRight, для 3 — массив)
+		if cols == 2 {
+			data["WidgetsLeft"] = columns[0]
+			data["WidgetsRight"] = columns[1]
+		} else {
+			// Для 3 колонок используем массив
+			data["WidgetsColumns"] = columns
+		}
+	}
+
+	// 4. ПЕРЕДАЕМ ИХ В ШАБЛОН (именно этот массив будет крутить range)
 	data["Widgets"] = widgets
 
-	// 3. СОЗДАЕМ КАРТУ ДЛЯ БЫСТРОЙ ПРОВЕРКИ (нужна для сбора данных)
+	// 5. СОЗДАЕМ КАРТУ ДЛЯ БЫСТРОЙ ПРОВЕРКИ (нужна для сбора данных)
 	widgetMap := make(map[string]bool)
 	for _, w := range widgets {
 		widgetMap[w] = true
 	}
 	data["WidgetMap"] = widgetMap
 
-	// 4. ФУНКЦИИ ДЛЯ ШАБЛОНОВ
+	// 6. ФУНКЦИИ ДЛЯ ШАБЛОНОВ
 	// Передаем справочник статусов договоров
 	data["ContractStatuses"] = models.GetContractStatuses()
 
@@ -76,7 +125,7 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 		return ""
 	}
 
-	// 5. СБОР ДАННЫХ ДЛЯ ВИДЖЕТОВ (строго по карте)
+	// 7. СБОР ДАННЫХ ДЛЯ ВИДЖЕТОВ (строго по карте)
 
 	// 1. Мои договоры
 	if widgetMap["my_contracts"] {

@@ -4,44 +4,34 @@
 <div class="page-header">
     <h2>Ваш Дашборд</h2>
     <p class="muted">Страничка в разработке</p>
+    <div class="stage-toggle" id="dashboard-layout-toggle">
+        <a href="?layout=2" class="btn btn-sm {{ if eq .Layout "2" }}active{{ end }}" title="Две колонки">▦▦</a>
+        <a href="?layout=3" class="btn btn-sm {{ if eq .Layout "3" }}active{{ end }}" title="Три колонки">▦▦▦</a>
+        <a href="?layout=list" class="btn btn-sm {{ if eq .Layout "list" }}active{{ end }}" title="Список">☰</a>
+    </div>
 </div>
 
-<div class="dashboard-grid">
-    {{ range .Widgets }}
-        {{ if eq . "my_contracts" }}
-            {{ template "dashboard_my_contracts" $ }}
-
-        {{ else if eq . "my_stages_deadlines" }}
-            {{ template "dashboard_my_deadlines" $ }}
-            
-        {{ else if eq . "stages_deadlines" }} 
-            {{ template "dashboard_all_deadlines" $ }}
-
-        {{ else if eq . "contracts_stats" }}
-            {{ template "dashboard_contracts_stats" $ }}
-
-        {{ else if eq . "rp_workload" }}
-            {{ template "dashboard_rp_workload" $ }}
-
-        {{ else if eq . "loss_making_stages" }}
-            {{ template "dashboard_loss_stages" $ }}
-
-        {{ else if eq . "budget_approval" }}
-            {{ template "dashboard_budget_approval" $ }}
-
-        {{ else if eq . "acts_summary" }}
-            {{ template "dashboard_acts_summary" $ }}
-
-        {{ else if eq . "profit_work_kind_chart" }}
-            {{ template "dashboard_profit_chart" $ }}
-
-        {{ else if eq . "cost_operation_chart" }}
-            {{ template "dashboard_costs_chart" $ }}
-
+<div class="dashboard-columns layout-{{ .Layout }}">
+    {{ if eq .Layout "list" }}
+        <div class="dashboard-col">
+            {{ template "dashboard_widgets_list" (dict "Widgets" .WidgetsLeft "Data" .) }}
+        </div>
+    {{ else if eq .Layout "2" }}
+        <div class="dashboard-col">
+            {{ template "dashboard_widgets_list" (dict "Widgets" .WidgetsLeft "Data" .) }}
+        </div>
+        <div class="dashboard-col">
+            {{ template "dashboard_widgets_list" (dict "Widgets" .WidgetsRight "Data" .) }}
+        </div>
+    {{ else if eq .Layout "3" }}
+        {{ range .WidgetsColumns }}
+            <div class="dashboard-col">
+                {{ template "dashboard_widgets_list" (dict "Widgets" . "Data" $) }}
+            </div>
         {{ end }}
     {{ end }}
 </div>
 
-<script src="/static/vendor/masonry.pkgd.min.js"></script>
+<script src="/static/dashboard_layout.js"></script>
 {{ template "layout_footer" . }}
 {{ end }}
