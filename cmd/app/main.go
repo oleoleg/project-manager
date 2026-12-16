@@ -322,7 +322,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	reportsH := handlers.NewReportsHandler(reportsSvc, contractSvc, tmpl)
 	docH := handlers.NewDocumentHandler(docSvc, contractSvc, counterpartySvc, tmpl)
 	serverSettingsH := handlers.NewServerSettingsHandler(serverSettingsSvc, baseDir, tmpl)
-	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, actSvc, userSvc, tmpl)
+	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, actSvc, userSvc, counterpartySvc, tmpl)
 
 	// =====================================================
 	// 8. Роутер
@@ -357,6 +357,9 @@ func startHTTPServer(stopCh <-chan struct{}) {
 		r.Use(mw.RequireAuth)
 
 		r.Get("/dashboard", dashH.Index)
+		r.Get("/dashboard/quick-contracts/modal", dashH.QuickAddModal)
+		r.Post("/dashboard/quick-contracts/add", dashH.AddQuickContract)
+		r.Post("/dashboard/quick-contracts/remove", dashH.RemoveQuickContract)
 
 		r.Get("/settings", settingsH.Index)
 		r.Post("/settings/theme", settingsH.SaveTheme)

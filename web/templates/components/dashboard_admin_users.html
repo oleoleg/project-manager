@@ -1,0 +1,51 @@
+{{ define "dashboard_admin_users" }}
+<div class="dashboard-widget" data-category="base">
+    <div class="widget-header">
+        <h3>👥 Пользователи</h3>
+        <a href="/admin/users" class="btn btn-sm">Управление</a>
+    </div>
+    <div class="widget-body">
+        <div class="totals" style="margin-bottom: 15px;">
+            <div class="total-card" style="min-width: 100px;">
+                <span>Всего</span>
+                <strong>{{ .UsersTotalCount }}</strong>
+            </div>
+            <div class="total-card" style="min-width: 100px;">
+                <span>Активных</span>
+                <strong style="color: #28a745;">{{ .UsersActiveCount }}</strong>
+            </div>
+        </div>
+
+        {{ if .Users }}
+            <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
+                <thead>
+                    <tr>
+                        <th>Логин</th>
+                        <th>ФИО</th>
+                        <th>Роль</th>
+                        <th>Статус</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {{ range .Users }}
+                    <tr class="{{ if not .IsActive }}row-inactive{{ end }}">
+                        <td>{{ .Username }}</td>
+                        <td>{{ .FullName }}</td>
+                        <td>{{ call $.RoleLabel .RoleCode }}</td>
+                        <td>
+                            {{ if .IsActive }}
+                                <span class="badge badge-ok">активен</span>
+                            {{ else }}
+                                <span class="badge badge-off">отключён</span>
+                            {{ end }}
+                        </td>
+                    </tr>
+                {{ end }}
+                </tbody>
+            </table>
+        {{ else }}
+            <p class="muted">Пользователей нет.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

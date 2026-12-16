@@ -1,0 +1,55 @@
+{{ define "dashboard_my_budget_status" }}
+<div class="dashboard-widget" data-category="my-projects">
+    <div class="widget-header">
+        <h3>💰 Статус бюджета моих проектов</h3>
+        <a href="/contracts?responsible={{ .User.ID }}" class="btn btn-sm">Все мои договоры</a>
+    </div>
+    <div class="widget-body">
+        {{ if .BudgetStatuses }}
+            <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
+                <thead>
+                    <tr>
+                        <th>Договор</th>
+                        <th>Поступление (План)</th>
+                        <th class="num">Затраты (План)</th>
+                        <th class="num">Затраты (Факт)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {{ range .BudgetStatuses }}
+                    <tr>
+                        <td>
+                            <a href="/contracts/{{ .ContractID }}" title="{{ .ContractName }}">
+                                {{ .ContractID }}
+                            </a>
+                            <div class="sub-text">{{ .ContractName }}</div>
+                        </td>
+                        <td>
+                            <!-- Поступления (План) -->
+                            <div style="font-weight: 500;">{{ money0 .PlanIncome }}</div>
+                            <!-- Теги статуса бюджета -->
+                            <div style="margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap;">
+                                {{ if .HasPlan }}
+                                    <span class="tag tag-status tag-status-3">Есть план</span>
+                                {{ else }}
+                                    <span class="tag tag-status tag-status-5">Нет плана</span>
+                                {{ end }}
+                                {{ if .IsApproved }}
+                                    <span class="tag tag-status tag-status-2">Утвержден</span>
+                                {{ else if .HasPlan }}
+                                    <span class="tag tag-status tag-status-1">На утверждении</span>
+                                {{ end }}
+                            </div>
+                        </td>
+                        <td class="num">{{ money0 .PlanExpense }}</td>
+                        <td class="num">{{ money0 .FactExpense }}</td>
+                    </tr>
+                {{ end }}
+                </tbody>
+            </table>
+        {{ else }}
+            <p class="muted">У вас нет активных договоров с бюджетом.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

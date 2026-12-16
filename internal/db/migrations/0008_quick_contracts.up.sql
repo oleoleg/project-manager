@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN quick_contracts TEXT NOT NULL DEFAULT '';

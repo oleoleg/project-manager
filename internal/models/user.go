@@ -12,6 +12,7 @@ type User struct {
 	Theme             string
 	DashboardWidgets  string // список виджетов через запятую
 	DashboardLayout   string // "2", "3", "list"
+	QuickContracts    string // строка ID через запятую
 	HideFinancials    bool
 	CheckContractPath bool
 	CreatedAt         time.Time

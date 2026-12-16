@@ -616,3 +616,7 @@ func (s *ContractService) GetStats(ctx context.Context, responsibleUserID *int64
 func (s *ContractService) GetRPWorkload(ctx context.Context) ([]db.RPWorkload, error) {
 	return s.repo.GetRPWorkload(ctx)
 }
+
+func (s *ContractService) GetBudgetStatusByResponsible(ctx context.Context, userID int64) ([]db.BudgetStatusRow, error) {
+	return s.repo.GetBudgetStatusByResponsible(ctx, userID)
+}

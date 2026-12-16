@@ -1,0 +1,28 @@
+{{ define "quick_add_modal_content" }}
+<div style="max-height: 400px; overflow-y: auto;">
+    <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
+        <thead>
+            <tr>
+                <th style="width: 30px;"><input type="checkbox" id="quick-add-all"></th>
+                <th>ID</th>
+                <th>Наименование</th>
+                <th>Контрагент</th>
+                <th>Статус</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{ range .Contracts }}
+            <tr>
+                <td><input type="checkbox" name="contract_ids" value="{{ .ID }}"></td>
+                <td><a href="/contracts/{{ .ID }}" target="_blank">{{ .ID }}</a></td>
+                <td>{{ .ShortName }}</td>
+                <td>{{ .CounterpartyID }}</td>
+                <td>{{ call $.StatusName .StatusCode }}</td>
+            </tr>
+        {{ else }}
+            <tr><td colspan="5" class="muted" style="text-align:center;">Договоры не найдены</td></tr>
+        {{ end }}
+        </tbody>
+    </table>
+</div>
+{{ end }}

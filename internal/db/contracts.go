@@ -549,3 +549,45 @@ func (r *ContractRepo) GetRPWorkload(ctx context.Context) ([]RPWorkload, error) 
 	}
 	return res, rows.Err()
 }
+
+type BudgetStatusRow struct {
+	ContractID   string
+	ContractName string
+	HasPlan      bool
+	IsApproved   bool
+	PlanIncome   float64 // Поступления (План)
+	PlanExpense  float64 // Затраты (План)
+	FactExpense  float64 // Затраты (Факт) - по подтвержденным
+}
+
+func (r *ContractRepo) GetBudgetStatusByResponsible(ctx context.Context, userID int64) ([]BudgetStatusRow, error) {
+	query := `
+		SELECT 
+			c.id,
+			COALESCE(c.short_name, c.work_name, c.id) as name,
+			EXISTS(SELECT 1 FROM budget_plan_snapshots s WHERE s.contract_id = c.id AND s.is_active = TRUE) as has_plan,
+			EXISTS(SELECT 1 FROM budget_plan_snapshots s WHERE s.contract_id = c.id AND s.is_active = TRUE AND s.approved_at IS NOT NULL) as is_approved,
+			COALESCE((SELECT SUM(income) FROM budget_plan_lines l WHERE l.contract_id = c.id), 0) as plan_income,
+			COALESCE((SELECT SUM(expense) FROM budget_plan_lines l WHERE l.contract_id = c.id), 0) as plan_expense,
+			COALESCE((SELECT SUM(fact_expense) FROM budget_fact_lines f WHERE f.contract_id = c.id AND f.is_confirmed = TRUE), 0) as fact_expense
+		FROM contracts c
+		WHERE c.responsible_user_id = $1
+		  AND c.status_code NOT IN (3, 5, 6)
+		ORDER BY c.id
+	`
+	rows, err := r.pool.Query(ctx, query, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get budget status: %w", err)
+	}
+	defer rows.Close()
+
+	var res []BudgetStatusRow
+	for rows.Next() {
+		var b BudgetStatusRow
+		if err := rows.Scan(&b.ContractID, &b.ContractName, &b.HasPlan, &b.IsApproved, &b.PlanIncome, &b.PlanExpense, &b.FactExpense); err != nil {
+			return nil, err
+		}
+		res = append(res, b)
+	}
+	return res, rows.Err()
+}

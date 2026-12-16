@@ -1,0 +1,139 @@
+{{ define "dashboard_quick_links" }}
+<div class="dashboard-widget" data-category="base" id="widget-quick-links">
+    <div class="widget-header">
+        <h3>📁 Быстрые папки</h3>
+        <button type="button" class="btn btn-sm" id="quick-links-edit-btn" onclick="toggleQuickLinksEdit()">✏️ Редактировать</button>
+    </div>
+    <div class="widget-body">
+        {{ if .QuickContracts }}
+            <div style="display: flex; flex-direction: column; gap: 8px;" id="quick-links-list">
+                {{ range .QuickContracts }}
+                    <div class="quick-link-row" style="display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--surface-alt); border-radius: 6px; border: 1px solid var(--border-soft);">
+                        <a href="/contracts/{{ .ID }}" style="min-width: 60px;">{{ .ID }}</a>
+                        <span style="flex: 1; font-size: 13px; color: var(--text-mid);">{{ .ShortName }}</span>
+                        <a href="pm-agent://open?path={{ .ProjectURL | urlquery }}" class="btn btn-sm" title="Корень проекта">📂 Корень</a>
+                        <a href="pm-agent://open?path={{ printf `%s\2) Договор` .ProjectURL | urlquery }}" class="btn btn-sm" title="Папка Договор">📄 Договор</a>
+                        <a href="pm-agent://open?path={{ printf `%s\2) Договор\2) Акты (результат)` .ProjectURL | urlquery }}" class="btn btn-sm" title="Акты закрытия">📋 Акты</a>
+                        <!-- Кнопка удаления — скрыта по умолчанию -->
+                        <form method="post" action="/dashboard/quick-contracts/remove" class="quick-link-remove" style="display: none;" onsubmit="return confirm('Убрать договор {{ .ID }} из быстрых ссылок?');">
+                            <input type="hidden" name="contract_id" value="{{ .ID }}">
+                            <button type="submit" class="btn btn-sm btn-danger" title="Убрать">×</button>
+                        </form>
+                    </div>
+                {{ end }}
+            </div>
+        {{ else }}
+            <p class="muted">Добавьте договоры для быстрого доступа к папкам.</p>
+        {{ end }}
+        
+        <!-- Кнопка добавления — скрыта по умолчанию -->
+        <div id="quick-links-add-block" style="display: none; margin-top: 12px; border-top: 1px solid var(--border-soft); padding-top: 12px;">
+            <button type="button" class="btn btn-sm btn-primary" onclick="openQuickAddModal()">+ Добавить договор</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка -->
+<div class="modal-backdrop" id="quick-add-modal" hidden>
+    <div class="modal" style="max-width: 900px;">
+        <header class="modal-header">
+            <h3>Добавить договоры</h3>
+            <button type="button" class="modal-close" onclick="closeQuickAddModal()">×</button>
+        </header>
+        <div class="modal-body">
+            <form id="quick-add-form" method="post" action="/dashboard/quick-contracts/add">
+                <!-- ФИЛЬТРЫ — СТАТИЧЕСКИЕ, не перерисовываются -->
+                <div class="filter-form" style="margin-bottom: 10px;">
+                    <input type="text" name="q" id="modal-q" placeholder="Поиск по ID, номеру, названию…" style="flex: 1; min-width: 200px;">
+                    <select name="counterparty" id="modal-counterparty" style="min-width: 200px;">
+                        <option value="">— все контрагенты —</option>
+                        {{ range .Counterparties }}
+                            <option value="{{ .ID }}">{{ .ID }} — {{ .Name }}</option>
+                        {{ end }}
+                    </select>
+                    <select name="responsible" id="modal-responsible" style="min-width: 200px;">
+                        <option value="">— все ответственные —</option>
+                        {{ range .Users }}
+                            <option value="{{ .ID }}">{{ .FullName }}</option>
+                        {{ end }}
+                    </select>
+                </div>
+                <!-- ТАБЛИЦА — перерисовывается -->
+                <div id="quick-add-content" style="height: 400px; overflow-y: auto;"></div>
+                <div class="form-actions" style="margin-top: 15px; justify-content: flex-end;">
+                    <button type="button" class="btn" onclick="closeQuickAddModal()">Отмена</button>
+                    <button type="submit" class="btn btn-primary">Добавить выбранные</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+let quickLinksEditMode = false;
+
+function toggleQuickLinksEdit() {
+    quickLinksEditMode = !quickLinksEditMode;
+    const btn = document.getElementById('quick-links-edit-btn');
+    const removeForms = document.querySelectorAll('.quick-link-remove');
+    const addBlock = document.getElementById('quick-links-add-block');
+    
+    if (quickLinksEditMode) {
+        btn.textContent = '✓ Готово';
+        btn.classList.add('btn-primary');
+        removeForms.forEach(f => f.style.display = 'inline');
+        addBlock.style.display = 'block';
+    } else {
+        btn.textContent = '✏️ Редактировать';
+        btn.classList.remove('btn-primary');
+        removeForms.forEach(f => f.style.display = 'none');
+        addBlock.style.display = 'none';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Обработчики на фильтры — один раз
+    const qInput = document.getElementById('modal-q');
+    const cpSelect = document.getElementById('modal-counterparty');
+    const respSelect = document.getElementById('modal-responsible');
+    
+    if (qInput) {
+        qInput.addEventListener('input', function() { loadQuickAddTable(); });
+    }
+    if (cpSelect) {
+        cpSelect.addEventListener('change', function() { loadQuickAddTable(); });
+    }
+    if (respSelect) {
+        respSelect.addEventListener('change', function() { loadQuickAddTable(); });
+    }
+});
+
+function openQuickAddModal() {
+    document.getElementById('quick-add-modal').hidden = false;
+    loadQuickAddTable();
+}
+function closeQuickAddModal() {
+    document.getElementById('quick-add-modal').hidden = true;
+}
+function loadQuickAddTable() {
+    const q = document.getElementById('modal-q')?.value || '';
+    const counterparty = document.getElementById('modal-counterparty')?.value || '';
+    const responsible = document.getElementById('modal-responsible')?.value || '';
+    
+    const url = `/dashboard/quick-contracts/modal?q=${encodeURIComponent(q)}&counterparty=${encodeURIComponent(counterparty)}&responsible=${encodeURIComponent(responsible)}`;
+    
+    fetch(url)
+        .then(r => r.text())
+        .then(html => {
+            document.getElementById('quick-add-content').innerHTML = html;
+            // Чекбокс "выделить все" — он перерисовывается, поэтому обработчик навешиваем заново
+            const allCb = document.getElementById('quick-add-all');
+            if (allCb) {
+                allCb.addEventListener('change', function(e) {
+                    document.querySelectorAll('input[name="contract_ids"]').forEach(cb => cb.checked = e.target.checked);
+                });
+            }
+        });
+}
+</script>
+{{ end }}

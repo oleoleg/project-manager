@@ -942,9 +942,10 @@ th .th-sub {
 }
 
 /* Атрибут hidden должен всегда побеждать display: flex */
-#acts-modal[hidden] {
+.modal-backdrop[hidden] {
     display: none !important;
 }
+
 .modal {
     background: var(--surface);
     border-radius: 10px;
@@ -1900,22 +1901,6 @@ body.theme-dark .cat-my-projects { background: #14532d; color: #bbf7d0; }
 body.theme-dark .cat-finance { background: #831843; color: #fbcfe8; }
 body.theme-dark .cat-lawyer { background: #312e81; color: #c7d2fe; }
 
-.dashboard-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr); /* Всегда 2 колонки */
-    gap: 20px;
-    margin-top: 20px;
-    align-items: start; /* <-- Это не дает виджетам растягиваться по высоте соседа */
-}
-
-
-/* Для мобильных устройств оставляем 1 колонку */
-@media (max-width: 1000px) {
-    .dashboard-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
 .dashboard-widget {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -1924,6 +1909,7 @@ body.theme-dark .cat-lawyer { background: #312e81; color: #c7d2fe; }
     flex-direction: column;
     overflow: hidden;
     scroll-margin-top: 80px; 
+    animation: fadeInUp 0.35s ease-out;
 }
 
 .widget-header {
@@ -2048,7 +2034,4 @@ html[data-theme="dark"] .dashboard-widget[data-category="lawyer"] { border-left-
     from { opacity: 0; transform: translateY(20px); }
     to { opacity: 1; transform: translateY(0); }
 }
-
-.dashboard-widget {
-    animation: fadeInUp 0.35s ease-out;
-}
+ 

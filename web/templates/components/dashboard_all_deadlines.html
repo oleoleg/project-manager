@@ -1,7 +1,12 @@
 {{ define "dashboard_all_deadlines" }}
 <div class="dashboard-widget" data-category="directorate">
     <div class="widget-header">
-        <h3>Все дедлайны этапов</h3>
+        <h3>
+            📅 Все дедлайны
+            {{ if gt .AllOverdueCount 0 }}
+                <span class="badge badge-off" title="Просрочено">{{ .AllOverdueCount }}</span>
+            {{ end }}
+        </h3>
         <div class="stage-toggle">
             <a href="?days=7" class="btn btn-sm {{ if eq $.CurrentDays 7 }}active{{ end }}">7 дн</a>
             <a href="?days=14" class="btn btn-sm {{ if eq $.CurrentDays 14 }}active{{ end }}">14 дн</a>

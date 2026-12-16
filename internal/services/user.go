@@ -179,3 +179,10 @@ func (s *UserService) Delete(ctx context.Context, userID, currentUserID int64) e
 	}
 	return s.repo.Delete(ctx, userID)
 }
+
+func (s *UserService) CountActive(ctx context.Context) (int64, error) {
+	return s.repo.CountActive(ctx)
+}
+func (s *UserService) SetQuickContracts(ctx context.Context, userID int64, quick string) error {
+	return s.repo.UpdateQuickContracts(ctx, userID, quick)
+}

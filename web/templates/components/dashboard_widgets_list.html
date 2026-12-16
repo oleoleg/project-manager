@@ -21,6 +21,12 @@
             {{ template "dashboard_profit_chart" $data }}
         {{ else if eq . "cost_operation_chart" }}
             {{ template "dashboard_costs_chart" $data }}
-        {{ end }}
+        {{ else if eq . "my_budget_status" }}
+            {{ template "dashboard_my_budget_status" $data }}
+        {{ else if eq . "admin_users" }}
+            {{ template "dashboard_admin_users" $data }}
+        {{ else if eq . "quick_links" }}
+            {{ template "dashboard_quick_links" $data }}
+            {{ end }}
     {{ end }}
 {{ end }}

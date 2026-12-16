@@ -21,16 +21,18 @@ type DashboardHandler struct {
 	budgetSvc   *services.BudgetService
 	actSvc      *services.ActService
 	userSvc     *services.UserService
+	cpSvc       *services.CounterpartyService
 	tmpl        *template.Template
 }
 
-func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, actSvc *services.ActService, userSvc *services.UserService, tmpl *template.Template) *DashboardHandler {
+func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, actSvc *services.ActService, userSvc *services.UserService, cpSvc *services.CounterpartyService, tmpl *template.Template) *DashboardHandler {
 	return &DashboardHandler{
 		contractSvc: contractSvc,
 		stageSvc:    stageSvc,
 		budgetSvc:   budgetSvc,
 		actSvc:      actSvc,
 		userSvc:     userSvc,
+		cpSvc:       cpSvc,
 		tmpl:        tmpl,
 	}
 }
@@ -166,6 +168,16 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 			log.Printf("dashboard: get my deadlines: %v", err)
 		}
 		data["MyDeadlines"] = deadlines
+
+		// Считаем просроченные для "Моих" дедлайнов
+		now := time.Now()
+		overdueCount := 0
+		for _, d := range deadlines {
+			if d.CloseDatePlan != nil && d.CloseDatePlan.Before(now) {
+				overdueCount++
+			}
+		}
+		data["MyOverdueCount"] = overdueCount
 	}
 
 	// 3. Ближайшие дедлайны (ВСЕ)
@@ -183,6 +195,16 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 			log.Printf("dashboard: get all deadlines: %v", err)
 		}
 		data["AllDeadlines"] = deadlines
+
+		// Считаем просроченные
+		now := time.Now()
+		overdueCount := 0
+		for _, d := range deadlines {
+			if d.CloseDatePlan != nil && d.CloseDatePlan.Before(now) {
+				overdueCount++
+			}
+		}
+		data["AllOverdueCount"] = overdueCount
 	}
 
 	// 4. Общая статистика по договорам
@@ -329,7 +351,166 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 		data["CostsChartData"] = string(dataJSON)
 	}
 
+	// 11. Статус бюджета моих проектов
+	if widgetMap["my_budget_status"] {
+		statuses, err := h.contractSvc.GetBudgetStatusByResponsible(r.Context(), u.ID)
+		if err != nil {
+			log.Printf("dashboard: get budget status: %v", err)
+		}
+		data["BudgetStatuses"] = statuses
+	}
+
+	// 12. Пользователи (для админа)
+	if widgetMap["admin_users"] {
+		users, err := h.userSvc.List(r.Context())
+		if err != nil {
+			log.Printf("dashboard: get users: %v", err)
+		}
+		data["Users"] = users
+
+		activeCount, _ := h.userSvc.CountActive(r.Context())
+		data["UsersActiveCount"] = activeCount
+		data["UsersTotalCount"] = len(users)
+	}
+
+	// 13. Быстрые ссылки (договоры)
+	if widgetMap["quick_links"] {
+		// Разбираем список ID из профиля
+		var contractIDs []string
+		if u.QuickContracts != "" {
+			contractIDs = strings.Split(u.QuickContracts, ",")
+		}
+
+		// Загружаем договоры
+		var quickContracts []models.Contract
+		for _, id := range contractIDs {
+			if id == "" {
+				continue
+			}
+			c, err := h.contractSvc.GetByID(r.Context(), id)
+			if err == nil && c != nil {
+				quickContracts = append(quickContracts, *c)
+			}
+		}
+		data["QuickContracts"] = quickContracts
+
+		// Все доступные договоры для выпадающего списка (чтобы пользователь мог добавить)
+		allContracts, _ := h.contractSvc.List(r.Context(), db.ContractFilter{})
+		data["AllContracts"] = allContracts
+		counterparties, _ := h.cpSvc.List(r.Context(), "")
+		data["Counterparties"] = counterparties
+		users, _ := h.userSvc.List(r.Context())
+		data["Users"] = users
+	}
+
 	// ... остальные виджеты по аналогии ...
 
 	RenderTemplate(w, h.tmpl, "dashboard.html", data)
+}
+
+// AddQuickContract добавляет Договора в список быстрых ссылок
+func (h *DashboardHandler) AddQuickContract(w http.ResponseWriter, r *http.Request) {
+	u := middleware.UserFromContext(r.Context())
+	if u == nil {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	_ = r.ParseForm()
+	contractIDs := r.Form["contract_ids"]
+	if len(contractIDs) == 0 {
+		http.Redirect(w, r, "/dashboard#widget-quick-links", http.StatusSeeOther)
+		return
+	}
+
+	var ids []string
+	if u.QuickContracts != "" {
+		ids = strings.Split(u.QuickContracts, ",")
+	}
+	existing := make(map[string]bool)
+	for _, id := range ids {
+		existing[id] = true
+	}
+
+	for _, cid := range contractIDs {
+		if cid != "" && !existing[cid] {
+			ids = append(ids, cid)
+			existing[cid] = true
+		}
+	}
+
+	if err := h.userSvc.SetQuickContracts(r.Context(), u.ID, strings.Join(ids, ",")); err != nil {
+		log.Printf("dashboard: save quick contracts: %v", err)
+	}
+	http.Redirect(w, r, "/dashboard#widget-quick-links", http.StatusSeeOther)
+}
+
+// RemoveQuickContract удаляет договор из списка
+func (h *DashboardHandler) RemoveQuickContract(w http.ResponseWriter, r *http.Request) {
+	u := middleware.UserFromContext(r.Context())
+	if u == nil {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	_ = r.ParseForm()
+	contractID := r.FormValue("contract_id")
+
+	var ids []string
+	if u.QuickContracts != "" {
+		ids = strings.Split(u.QuickContracts, ",")
+	}
+	var newIds []string
+	for _, id := range ids {
+		if id != contractID {
+			newIds = append(newIds, id)
+		}
+	}
+	if err := h.userSvc.SetQuickContracts(r.Context(), u.ID, strings.Join(newIds, ",")); err != nil {
+		log.Printf("dashboard: remove quick contract: %v", err)
+	}
+	http.Redirect(w, r, "/dashboard#widget-quick-links", http.StatusSeeOther)
+}
+
+// QuickAddModal рендерит HTML-таблицу для модалки добавления быстрых ссылок
+func (h *DashboardHandler) QuickAddModal(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := db.ContractFilter{
+		Search:         strings.TrimSpace(q.Get("q")),
+		CounterpartyID: strings.TrimSpace(q.Get("counterparty")),
+	}
+	if respIDStr := q.Get("responsible"); respIDStr != "" {
+		if respID, err := strconv.ParseInt(respIDStr, 10, 64); err == nil {
+			f.ResponsibleUserID = &respID
+		}
+	}
+
+	contracts, err := h.contractSvc.List(r.Context(), f)
+	if err != nil {
+		log.Printf("dashboard: get contracts for modal: %v", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+
+	counterparties, _ := h.cpSvc.List(r.Context(), "")
+	users, _ := h.userSvc.List(r.Context())
+
+	data := map[string]any{
+		"Contracts":          contracts,
+		"Counterparties":     counterparties,
+		"Users":              users,
+		"Search":             f.Search,
+		"FilterCounterparty": f.CounterpartyID,
+		"FilterResponsible":  q.Get("responsible"),
+	}
+
+	statuses := models.GetContractStatuses()
+	data["StatusName"] = func(code int16) string {
+		for _, s := range statuses {
+			if s.Code == code {
+				return s.Name
+			}
+		}
+		return ""
+	}
+
+	RenderTemplate(w, h.tmpl, "quick_add_modal_content", data)
 }
