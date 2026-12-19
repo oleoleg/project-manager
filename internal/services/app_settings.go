@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,14 +17,15 @@ import (
 // + редактируемый REPORTS_API_URL, хранящийся в app_settings.
 type ServerSettingsService struct {
 	repo          *db.SettingsRepo
+	auditRepo     *db.AuditRepo
 	cfg           *config.Config
 	baseDir       string
 	mu            sync.RWMutex
 	reportsAPIURL string
 }
 
-func NewServerSettingsService(ctx context.Context, repo *db.SettingsRepo, cfg *config.Config, baseDir string) *ServerSettingsService {
-	s := &ServerSettingsService{repo: repo, cfg: cfg, baseDir: baseDir, reportsAPIURL: cfg.ReportsAPIURL}
+func NewServerSettingsService(ctx context.Context, repo *db.SettingsRepo, auditRepo *db.AuditRepo, cfg *config.Config, baseDir string) *ServerSettingsService {
+	s := &ServerSettingsService{repo: repo, auditRepo: auditRepo, cfg: cfg, baseDir: baseDir, reportsAPIURL: cfg.ReportsAPIURL}
 	if v, err := repo.Get(ctx, "REPORTS_API_URL"); err == nil && v != "" {
 		s.reportsAPIURL = v
 	}
@@ -143,4 +145,119 @@ func (s *ServerSettingsService) CheckAndCleanLog(ctx context.Context) {
 	if age > time.Duration(settings.RetentionDays)*24*time.Hour {
 		_, _ = s.ClearLogNow()
 	}
+}
+
+// --- Аудит ---
+
+type AuditSettings struct {
+	AutoCleanEnabled bool
+	RetentionDays    int
+	CleanDay         int // день месяца (1..28)
+}
+
+func (s *ServerSettingsService) GetAuditSettings(ctx context.Context) AuditSettings {
+	res := AuditSettings{
+		RetentionDays: 30,
+		CleanDay:      1,
+	}
+	if v, err := s.repo.Get(ctx, "AUDIT_AUTO_CLEAN_ENABLED"); err == nil && v == "true" {
+		res.AutoCleanEnabled = true
+	}
+	if v, err := s.repo.Get(ctx, "AUDIT_RETENTION_DAYS"); err == nil {
+		if days, err := strconv.Atoi(v); err == nil && days > 0 {
+			res.RetentionDays = days
+		}
+	}
+	if v, err := s.repo.Get(ctx, "AUDIT_CLEAN_DAY"); err == nil {
+		if d, err := strconv.Atoi(v); err == nil && d >= 1 && d <= 28 {
+			res.CleanDay = d
+		}
+	}
+	return res
+}
+
+func (s *ServerSettingsService) SetAuditSettings(ctx context.Context, enabled bool, days, cleanDay int) error {
+	en := "false"
+	if enabled {
+		en = "true"
+	}
+	if cleanDay < 1 || cleanDay > 28 {
+		cleanDay = 1
+	}
+	if err := s.repo.Set(ctx, "AUDIT_AUTO_CLEAN_ENABLED", en); err != nil {
+		return err
+	}
+	if err := s.repo.Set(ctx, "AUDIT_RETENTION_DAYS", strconv.Itoa(days)); err != nil {
+		return err
+	}
+	return s.repo.Set(ctx, "AUDIT_CLEAN_DAY", strconv.Itoa(cleanDay))
+}
+
+// CheckAndCleanAudit — вызывается раз в сутки (тикером).
+// Удаляет записи старше RetentionDays, но только в выбранный день месяца,
+// и не чаще одного раза в месяц.
+func (s *ServerSettingsService) CheckAndCleanAudit(ctx context.Context) {
+	settings := s.GetAuditSettings(ctx)
+	if !settings.AutoCleanEnabled {
+		return
+	}
+	if s.auditRepo == nil {
+		return
+	}
+
+	now := time.Now()
+	// Проверяем: наступил ли день очистки в этом месяце?
+	if now.Day() < settings.CleanDay {
+		return
+	}
+
+	// Проверяем, не делали ли уже очистку в этом месяце
+	monthKey := now.Format("2006-01")
+	last, _ := s.repo.Get(ctx, "AUDIT_LAST_CLEAN_DATE")
+	if last == monthKey {
+		return
+	}
+
+	// Выполняем очистку
+	days := settings.RetentionDays
+	if days < 1 {
+		days = 30
+	}
+	n, err := s.auditRepo.DeleteOlderThan(ctx, days)
+	if err != nil {
+		log.Printf("audit auto-clean: %v", err)
+		return
+	}
+	if n > 0 {
+		log.Printf("audit auto-clean: deleted %d records older than %d days", n, days)
+	}
+
+	// Запоминаем, что очистка выполнена в этом месяце
+	_ = s.repo.Set(ctx, "AUDIT_LAST_CLEAN_DATE", monthKey)
+}
+
+// GetLastAuditCleanDate — возвращает строку вида "2026-12" (последний месяц очистки) или "".
+func (s *ServerSettingsService) GetLastAuditCleanDate(ctx context.Context) string {
+	v, _ := s.repo.Get(ctx, "AUDIT_LAST_CLEAN_DATE")
+	return v
+}
+
+// ClearAuditNow — ручная очистка: удаляет записи старше RetentionDays.
+// Возвращает количество удалённых записей.
+func (s *ServerSettingsService) ClearAuditNow(ctx context.Context) (int64, error) {
+	settings := s.GetAuditSettings(ctx)
+	days := settings.RetentionDays
+	if days < 1 {
+		days = 30
+	}
+	if s.auditRepo == nil {
+		return 0, nil
+	}
+	n, err := s.auditRepo.DeleteOlderThan(ctx, days)
+	if err != nil {
+		return 0, err
+	}
+	// Обновляем дату последней очистки
+	_ = s.repo.Set(ctx, "AUDIT_LAST_CLEAN_DATE", time.Now().Format("2006-01"))
+	return n, nil
 }

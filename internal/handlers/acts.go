@@ -22,16 +22,12 @@ type ActHandler struct {
 	svc         *services.ActService
 	stageSvc    *services.StageService
 	contractSvc *services.ContractService
+	auditSvc    *services.AuditService
 	tmpl        *template.Template
 }
 
-func NewActHandler(
-	svc *services.ActService,
-	stageSvc *services.StageService,
-	contractSvc *services.ContractService,
-	tmpl *template.Template,
-) *ActHandler {
-	return &ActHandler{svc: svc, stageSvc: stageSvc, contractSvc: contractSvc, tmpl: tmpl}
+func NewActHandler(svc *services.ActService, stageSvc *services.StageService, contractSvc *services.ContractService, auditSvc *services.AuditService, tmpl *template.Template) *ActHandler {
+	return &ActHandler{svc: svc, stageSvc: stageSvc, contractSvc: contractSvc, auditSvc: auditSvc, tmpl: tmpl}
 }
 
 // ======================= JSON API =======================
@@ -265,6 +261,16 @@ func (h *ActHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит создания акта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityAct, act.GUID, map[string]any{
+			"contract_id": contractID,
+			"act_guid":    act.GUID,
+			"act_name":    act.Name,
+			"amount":      act.Amount,
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -311,6 +317,17 @@ func (h *ActHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит изменения акта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityAct, actGUID, map[string]any{
+			"contract_id": contractID,
+			"act_guid":    actGUID,
+			"act_name":    act.Name,
+			"amount":      act.Amount,
+			"operation":   "update_act",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -347,11 +364,27 @@ func (h *ActHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 	actGUID := chi.URLParam(r, "actGuid")
 
+	act, _ := h.svc.GetByID(r.Context(), actGUID)
+
 	if err := h.svc.Delete(r.Context(), actGUID); err != nil {
 		log.Printf("act delete: %v", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	// Аудит удаления акта
+	if h.auditSvc != nil {
+		details := map[string]any{
+			"contract_id": contractID,
+			"act_guid":    actGUID,
+		}
+		if act != nil {
+			details["act_name"] = act.Name
+			details["amount"] = act.Amount
+		}
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityAct, actGUID, details)
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -416,6 +449,16 @@ func (h *ActHandler) CreateAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит создания приложения
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityActAttachment, a.GUID, map[string]any{
+			"contract_id":     contractID,
+			"act_guid":        actGUID,
+			"attachment":      a.GUID,
+			"attachment_name": a.Name,
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -423,11 +466,27 @@ func (h *ActHandler) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 	attGUID := chi.URLParam(r, "attGuid")
 
+	att, _ := h.svc.GetAttachmentByID(r.Context(), attGUID)
+
 	if err := h.svc.DeleteAttachment(r.Context(), attGUID); err != nil {
 		log.Printf("attachment delete: %v", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	// Аудит удаления приложения
+	if h.auditSvc != nil {
+		details := map[string]any{
+			"contract_id": contractID,
+			"attachment":  attGUID,
+		}
+		if att != nil {
+			details["act_guid"] = att.ActGUID
+			details["attachment_name"] = att.Name
+		}
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityActAttachment, attGUID, details)
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -590,6 +649,16 @@ func (h *ActHandler) ToggleStageManual(w http.ResponseWriter, r *http.Request) {
 		"closed_by_acts":        stage.ClosedByActs,
 		"closed_by_acts_manual": stage.ClosedByActsManual,
 	})
+
+	// Аудит переключения режима
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityStage, stageGUID, map[string]any{
+			"contract_id":           stage.ContractID,
+			"stage_guid":            stageGUID,
+			"operation":             "toggle_manual",
+			"closed_by_acts_manual": stage.ClosedByActsManual,
+		})
+	}
 }
 
 // SetClosed сохраняет ручное значение «Закрыто по актам» для этапа.
@@ -622,6 +691,16 @@ func (h *ActHandler) SetClosed(w http.ResponseWriter, r *http.Request) {
 		"closed_by_acts":        stage.ClosedByActs,
 		"closed_by_acts_manual": stage.ClosedByActsManual,
 	})
+
+	// Аудит ручного значения
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityStage, stageGUID, map[string]any{
+			"contract_id":    stage.ContractID,
+			"stage_guid":     stageGUID,
+			"operation":      "set_closed_by_acts",
+			"closed_by_acts": stage.ClosedByActs,
+		})
+	}
 }
 
 // EditAttachmentForm — форма редактирования приложения.
@@ -676,6 +755,17 @@ func (h *ActHandler) UpdateAttachment(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		RenderTemplate(w, h.tmpl, "act_attachments_form.html", data)
 		return
+	}
+
+	// Аудит изменения приложения
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityActAttachment, attGUID, map[string]any{
+			"contract_id":     contractID,
+			"act_guid":        existing.ActGUID,
+			"attachment":      attGUID,
+			"attachment_name": a.Name,
+			"operation":       "update_act_attachment",
+		})
 	}
 
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)

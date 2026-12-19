@@ -9,17 +9,19 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/oleoleg/project-manager/internal/models"
 	"github.com/oleoleg/project-manager/internal/services"
 )
 
 type ServerSettingsHandler struct {
-	svc     *services.ServerSettingsService
-	baseDir string
-	tmpl    *template.Template
+	svc      *services.ServerSettingsService
+	auditSvc *services.AuditService
+	baseDir  string
+	tmpl     *template.Template
 }
 
-func NewServerSettingsHandler(svc *services.ServerSettingsService, baseDir string, tmpl *template.Template) *ServerSettingsHandler {
-	return &ServerSettingsHandler{svc: svc, baseDir: baseDir, tmpl: tmpl}
+func NewServerSettingsHandler(svc *services.ServerSettingsService, auditSvc *services.AuditService, baseDir string, tmpl *template.Template) *ServerSettingsHandler {
+	return &ServerSettingsHandler{svc: svc, auditSvc: auditSvc, baseDir: baseDir, tmpl: tmpl}
 }
 
 func (h *ServerSettingsHandler) Index(w http.ResponseWriter, r *http.Request) {
@@ -28,6 +30,8 @@ func (h *ServerSettingsHandler) Index(w http.ResponseWriter, r *http.Request) {
 	data["Error"] = r.URL.Query().Get("error")
 	data["S"] = h.svc.Snapshot()
 	data["LogSettings"] = h.svc.GetLogSettings(r.Context())
+	data["AuditSettings"] = h.svc.GetAuditSettings(r.Context())
+	data["AuditLastClean"] = h.svc.GetLastAuditCleanDate(r.Context())
 	RenderTemplate(w, h.tmpl, "app_settings.html", data)
 }
 
@@ -38,6 +42,12 @@ func (h *ServerSettingsHandler) SaveReportsURL(w http.ResponseWriter, r *http.Re
 		log.Printf("save reports_api_url: %v", err)
 		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Не удалось сохранить"), http.StatusSeeOther)
 		return
+	}
+	// Аудит
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityServerSettings, "reports_api_url", map[string]any{
+			"value": v,
+		})
 	}
 	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape("REPORTS_API_URL сохранён"), http.StatusSeeOther)
 }
@@ -91,6 +101,13 @@ func (h *ServerSettingsHandler) ClearLog(w http.ResponseWriter, r *http.Request)
 	}
 	msg := "Лог очищен. Освобождено " + strconv.FormatInt(size/1024, 10) + " КБ."
 	log.Println("Manual log clear by admin. Freed", size, "bytes")
+
+	// Аудит
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityServerSettings, "log_clear", map[string]any{
+			"freed_kb": size / 1024,
+		})
+	}
 	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape(msg), http.StatusSeeOther)
 }
 
@@ -106,5 +123,56 @@ func (h *ServerSettingsHandler) SaveLogSettings(w http.ResponseWriter, r *http.R
 		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Ошибка сохранения настроек логов"), http.StatusSeeOther)
 		return
 	}
+	// Аудит
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityServerSettings, "log_settings", map[string]any{
+			"enabled": enabled,
+			"days":    days,
+		})
+	}
 	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape("Настройки логов сохранены"), http.StatusSeeOther)
+}
+
+func (h *ServerSettingsHandler) SaveAuditSettings(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	enabled := r.FormValue("auto_clean_audit_enabled") == "on"
+	days, _ := strconv.Atoi(r.FormValue("audit_retention_days"))
+	cleanDay, _ := strconv.Atoi(r.FormValue("audit_clean_day"))
+	if days < 1 {
+		days = 30
+	}
+	if cleanDay < 1 || cleanDay > 28 {
+		cleanDay = 1
+	}
+	if err := h.svc.SetAuditSettings(r.Context(), enabled, days, cleanDay); err != nil {
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Ошибка сохранения настроек аудита"), http.StatusSeeOther)
+		return
+	}
+	// Аудит
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityServerSettings, "audit_settings", map[string]any{
+			"enabled":   enabled,
+			"days":      days,
+			"clean_day": cleanDay,
+		})
+	}
+	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape("Настройки аудита сохранены"), http.StatusSeeOther)
+}
+
+func (h *ServerSettingsHandler) ClearAudit(w http.ResponseWriter, r *http.Request) {
+	n, err := h.svc.ClearAuditNow(r.Context())
+	if err != nil {
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Ошибка очистки аудита: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	msg := "Журнал аудита очищен. Удалено записей: " + strconv.FormatInt(n, 10)
+
+	// Аудит (сам факт очистки)
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityServerSettings, "audit_clear", map[string]any{
+			"deleted": n,
+		})
+	}
+
+	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape(msg), http.StatusSeeOther)
 }

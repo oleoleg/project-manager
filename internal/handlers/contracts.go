@@ -25,6 +25,7 @@ type ContractHandler struct {
 	stageSvc  *services.StageService
 	costSvc   *services.StageCostService
 	budgetSvc *services.BudgetService
+	auditSvc  *services.AuditService
 	tmpl      *template.Template
 }
 
@@ -34,6 +35,7 @@ func NewContractHandler(
 	stageSvc *services.StageService,
 	costSvc *services.StageCostService,
 	budgetSvc *services.BudgetService,
+	auditSvc *services.AuditService,
 	tmpl *template.Template,
 ) *ContractHandler {
 	return &ContractHandler{
@@ -42,6 +44,7 @@ func NewContractHandler(
 		stageSvc:  stageSvc,
 		costSvc:   costSvc,
 		budgetSvc: budgetSvc,
+		auditSvc:  auditSvc,
 		tmpl:      tmpl,
 	}
 }
@@ -331,6 +334,15 @@ func (h *ContractHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит создания
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityContract, c.ID, map[string]any{
+			"contract_id": c.ID,
+			"short_name":  c.ShortName,
+			"work_name":   c.WorkName,
+		})
+	}
+
 	http.Redirect(w, r, "/contracts?flash="+url.QueryEscape("Договор создан"), http.StatusSeeOther)
 }
 
@@ -348,6 +360,7 @@ func (h *ContractHandler) Edit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
 	h.renderFormWithError(w, r, c, false, "")
 }
 
@@ -361,6 +374,16 @@ func (h *ContractHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит изменения
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityContract, id, map[string]any{
+			"contract_id": id,
+			"short_name":  c.ShortName,
+			"work_name":   c.WorkName,
+			"operation":   "update",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+id+"?flash="+url.QueryEscape("Изменения сохранены"), http.StatusSeeOther)
 }
 
@@ -368,6 +391,7 @@ func (h *ContractHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *ContractHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	c, _ := h.svc.GetByID(r.Context(), id)
 	err := h.svc.Delete(r.Context(), id)
 	if errors.Is(err, db.ErrContractNotFound) {
 		http.NotFound(w, r)
@@ -378,6 +402,19 @@ func (h *ContractHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	// Аудит
+	if h.auditSvc != nil {
+		details := map[string]any{
+			"contract_id": id,
+		}
+		if c != nil {
+			details["short_name"] = c.ShortName
+			details["work_name"] = c.WorkName
+		}
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityContract, id, details)
+	}
+
 	http.Redirect(w, r, "/contracts?flash="+url.QueryEscape("Договор удалён"), http.StatusSeeOther)
 }
 
@@ -724,6 +761,14 @@ func (h *ContractHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
 	if err := file.Write(w); err != nil {
 		log.Printf("excel write: %v", err)
 	}
+
+	// Аудит экспорта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionExport, models.AuditEntityContract, contractID, map[string]any{
+			"contract_id": contractID,
+			"operation":   "export_excel",
+		})
+	}
 }
 
 // Вспомогательная функция для безопасного разыменования строк
@@ -807,6 +852,14 @@ func (h *ContractHandler) ImportExcel(w http.ResponseWriter, r *http.Request) {
 		log.Printf("import contract: %v", err)
 		http.Error(w, "Ошибка сохранения: "+err.Error(), http.StatusInternalServerError)
 		return
+	}
+
+	// Аудит импорта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionImport, models.AuditEntityContract, contract.ID, map[string]any{
+			"contract_id": contract.ID,
+			"operation":   "import_excel",
+		})
 	}
 
 	http.Redirect(w, r, "/contracts/"+contract.ID+"?flash="+url.QueryEscape("Импорт успешно завершен"), http.StatusSeeOther)

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
@@ -18,12 +19,13 @@ import (
 )
 
 type AdminUserHandler struct {
-	userSvc *services.UserService
-	tmpl    *template.Template
+	userSvc  *services.UserService
+	auditSvc *services.AuditService
+	tmpl     *template.Template
 }
 
-func NewAdminUserHandler(userSvc *services.UserService, tmpl *template.Template) *AdminUserHandler {
-	return &AdminUserHandler{userSvc: userSvc, tmpl: tmpl}
+func NewAdminUserHandler(userSvc *services.UserService, auditSvc *services.AuditService, tmpl *template.Template) *AdminUserHandler {
+	return &AdminUserHandler{userSvc: userSvc, auditSvc: auditSvc, tmpl: tmpl}
 }
 
 // ---------- List ----------
@@ -69,6 +71,17 @@ func (h *AdminUserHandler) Create(w http.ResponseWriter, r *http.Request) {
 		h.renderFormWithError(w, r, u, true, humanizeUserError(err))
 		return
 	}
+
+	// Аудит создания
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityUser, fmt.Sprintf("%d", u.ID), map[string]any{
+			"user_id":   u.ID,
+			"username":  u.Username,
+			"full_name": u.FullName,
+			"role_code": u.RoleCode,
+		})
+	}
+
 	http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape("Пользователь создан"), http.StatusSeeOther)
 }
 
@@ -111,8 +124,22 @@ func (h *AdminUserHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.renderFormWithError(w, r, u, false, humanizeUserError(err))
 		return
 	}
+	// Аудит изменения
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityUser, fmt.Sprintf("%d", id), map[string]any{
+			"user_id":   id,
+			"username":  u.Username,
+			"full_name": u.FullName,
+			"role_code": u.RoleCode,
+			"is_active": u.IsActive,
+			"operation": "update",
+		})
+	}
+
 	http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape("Пользователь обновлён"), http.StatusSeeOther)
 }
+
+// ---------- Delete ----------
 
 func (h *AdminUserHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
@@ -127,11 +154,25 @@ func (h *AdminUserHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		currentID = current.ID
 	}
 
+	u, _ := h.userSvc.GetByID(r.Context(), id)
+
 	if err := h.userSvc.Delete(r.Context(), id, currentID); err != nil {
 		// Если пользователя нельзя удалить, показываем ошибку в списке
 		http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape(humanizeUserError(err)), http.StatusSeeOther)
 		return
 	}
+
+	if h.auditSvc != nil {
+		details := map[string]any{
+			"user_id": id,
+		}
+		if u != nil {
+			details["username"] = u.Username
+			details["full_name"] = u.FullName
+		}
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityUser, fmt.Sprintf("%d", id), details)
+	}
+
 	http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape("Пользователь удалён"), http.StatusSeeOther)
 }
 
@@ -151,6 +192,15 @@ func (h *AdminUserHandler) ChangePassword(w http.ResponseWriter, r *http.Request
 		h.renderFormWithError(w, r, u, false, humanizeUserError(err))
 		return
 	}
+
+	// Аудит смены пароля
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityUser, fmt.Sprintf("%d", id), map[string]any{
+			"user_id":   id,
+			"operation": "change_password",
+		})
+	}
+
 	http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape("Пароль изменён"), http.StatusSeeOther)
 }
 
@@ -171,6 +221,15 @@ func (h *AdminUserHandler) ToggleActive(w http.ResponseWriter, r *http.Request) 
 		http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape(humanizeUserError(err)), http.StatusSeeOther)
 		return
 	}
+
+	// Аудит переключения активности
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityUser, fmt.Sprintf("%d", id), map[string]any{
+			"user_id":   id,
+			"operation": "toggle_active",
+		})
+	}
+
 	http.Redirect(w, r, "/admin/users?flash="+url.QueryEscape("Статус изменён"), http.StatusSeeOther)
 }
 

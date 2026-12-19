@@ -1,0 +1,36 @@
+{{ define "dashboard_admin_last_changes" }}
+<div class="dashboard-widget" data-category="base">
+    <div class="widget-header">
+        <h3>🕒 Последние изменения</h3>
+    </div>
+    <div class="widget-body">
+        {{ if .AuditRecent }}
+            <table class="data-table compact-table" style="font-size: 13px; width: 100%;">
+                <thead>
+                    <tr>
+                        <th>Время</th>
+                        <th>Пользователь</th>
+                        <th>Действие</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {{ range .AuditRecent }}
+                    <tr>
+                        <td>{{ .CreatedAt.Format "02.01.2006 15:04" }}</td>
+                        <td>{{ .UserName }}</td>
+                        <td>
+                            {{ auditActionText .Action .Entity .EntityID }}
+                            {{ if .Details }}
+                                <div class="sub-text">{{ auditDetails .Details }}</div>
+                            {{ end }}
+                        </td>
+                    </tr>
+                {{ end }}
+                </tbody>
+            </table>
+        {{ else }}
+            <p class="muted">Нет записей аудита.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

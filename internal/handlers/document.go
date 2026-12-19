@@ -22,21 +22,12 @@ type DocumentHandler struct {
 	docSvc      *services.DocumentService
 	contractSvc *services.ContractService
 	cpSvc       *services.CounterpartyService
+	auditSvc    *services.AuditService
 	tmpl        *template.Template
 }
 
-func NewDocumentHandler(
-	docSvc *services.DocumentService,
-	contractSvc *services.ContractService,
-	cpSvc *services.CounterpartyService,
-	tmpl *template.Template,
-) *DocumentHandler {
-	return &DocumentHandler{
-		docSvc:      docSvc,
-		contractSvc: contractSvc,
-		cpSvc:       cpSvc,
-		tmpl:        tmpl,
-	}
+func NewDocumentHandler(docSvc *services.DocumentService, contractSvc *services.ContractService, cpSvc *services.CounterpartyService, auditSvc *services.AuditService, tmpl *template.Template) *DocumentHandler {
+	return &DocumentHandler{docSvc: docSvc, contractSvc: contractSvc, cpSvc: cpSvc, auditSvc: auditSvc, tmpl: tmpl}
 }
 
 func (h *DocumentHandler) Index(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +203,16 @@ func (h *DocumentHandler) CreateDocument(w http.ResponseWriter, r *http.Request)
 		})
 	}
 
+	// Аудит создания документа
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityDocument, fmt.Sprintf("%d", doc.ID), map[string]any{
+			"contract_id": contractID,
+			"doc_id":      doc.ID,
+			"doc_type":    doc.DocType,
+			"title":       doc.Title,
+		})
+	}
+
 	http.Redirect(w, r, fmt.Sprintf("/contracts/%s/documents/%d?flash=%s", contractID, doc.ID, url.QueryEscape("Документ создан")), http.StatusSeeOther)
 }
 
@@ -221,9 +222,25 @@ func (h *DocumentHandler) DeleteVersion(w http.ResponseWriter, r *http.Request) 
 	docID, _ := strconv.ParseInt(chi.URLParam(r, "docID"), 10, 64)
 	verID, _ := strconv.ParseInt(chi.URLParam(r, "verID"), 10, 64)
 
+	ver, _ := h.docSvc.GetVersionByID(r.Context(), verID)
+
 	if err := h.docSvc.DeleteVersion(r.Context(), docID, verID); err != nil {
 		http.Redirect(w, r, fmt.Sprintf("/contracts/%s/documents/%d?err=%s", contractID, docID, url.QueryEscape(err.Error())), http.StatusSeeOther)
 		return
+	}
+
+	// Аудит удаления версии
+	if h.auditSvc != nil {
+		details := map[string]any{
+			"contract_id": contractID,
+			"doc_id":      docID,
+			"ver_id":      verID,
+			"operation":   "delete_version",
+		}
+		if ver != nil {
+			details["file_name"] = ver.FileName
+		}
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityDocument, fmt.Sprintf("%d", docID), details)
 	}
 
 	http.Redirect(w, r, fmt.Sprintf("/contracts/%s/documents/%d?flash=%s", contractID, docID, url.QueryEscape("Запись о версии удалена из базы")), http.StatusSeeOther)
@@ -272,10 +289,25 @@ func (h *DocumentHandler) DeleteDocument(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	doc, _ := h.docSvc.GetDocumentByID(r.Context(), docID)
+
 	if err := h.docSvc.DeleteDocument(r.Context(), docID); err != nil {
 		log.Printf("delete document: %v", err)
 		redirectDocErr(w, r, contractID, "Ошибка удаления")
 		return
+	}
+
+	// Аудит удаления документа
+	if h.auditSvc != nil {
+		details := map[string]any{
+			"contract_id": contractID,
+			"doc_id":      docID,
+		}
+		if doc != nil {
+			details["doc_type"] = doc.DocType
+			details["title"] = doc.Title
+		}
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityDocument, fmt.Sprintf("%d", docID), details)
 	}
 
 	redirectDocFlash(w, r, contractID, "Документ удалён из реестра")
@@ -401,9 +433,21 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит изменения документа
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityDocument, fmt.Sprintf("%d", docID), map[string]any{
+			"contract_id": contractID,
+			"doc_id":      docID,
+			"doc_type":    doc.DocType,
+			"title":       doc.Title,
+			"operation":   "update",
+		})
+	}
+
 	redirectDocShowFlash(w, r, contractID, docID, "Изменения сохранены")
 }
 
+// UploadVersion — загрузка версии документа
 func (h *DocumentHandler) UploadVersion(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 	docID, err := strconv.ParseInt(chi.URLParam(r, "docID"), 10, 64)
@@ -440,6 +484,17 @@ func (h *DocumentHandler) UploadVersion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Аудит загрузки версии
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityDocument, fmt.Sprintf("%d", docID), map[string]any{
+			"contract_id": contractID,
+			"doc_id":      docID,
+			"operation":   "upload_version",
+			"version":     verNum,
+			"file_name":   header.Filename,
+		})
+	}
+
 	redirectDocShowFlash(w, r, contractID, docID, fmt.Sprintf("Загружена версия v%d", verNum))
 }
 
@@ -463,6 +518,17 @@ func (h *DocumentHandler) GenerateFromTemplate(w http.ResponseWriter, r *http.Re
 		log.Printf("generate docx: %v", err)
 		redirectDocShowErr(w, r, contractID, docID, err.Error())
 		return
+	}
+
+	// Аудит генерации из шаблона
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionExport, models.AuditEntityDocument, fmt.Sprintf("%d", docID), map[string]any{
+			"contract_id": contractID,
+			"doc_id":      docID,
+			"operation":   "generate_from_template",
+			"version":     verNum,
+			"template":    r.FormValue("template_name"),
+		})
 	}
 
 	redirectDocShowFlash(w, r, contractID, docID, fmt.Sprintf("Документ сформирован (v%d)", verNum))
@@ -499,6 +565,17 @@ func (h *DocumentHandler) AddHistory(w http.ResponseWriter, r *http.Request) {
 		log.Printf("add document history: %v", err)
 		redirectDocShowErr(w, r, contractID, docID, "Не удалось сохранить отметку")
 		return
+	}
+
+	// Аудит добавления отметки
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityDocument, fmt.Sprintf("%d", docID), map[string]any{
+			"contract_id": contractID,
+			"doc_id":      docID,
+			"operation":   "add_history",
+			"stage":       hist.Stage,
+			"form_type":   hist.FormType,
+		})
 	}
 
 	redirectDocShowFlash(w, r, contractID, docID, "Статус обновлён")
@@ -566,6 +643,17 @@ func (h *DocumentHandler) UploadAttachments(w http.ResponseWriter, r *http.Reque
 		log.Printf("upload attachments: %v", err)
 		redirectDocShowErr(w, r, contractID, docID, err.Error())
 		return
+	}
+
+	// Аудит загрузки приложений
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityDocument, fmt.Sprintf("%d", docID), map[string]any{
+			"contract_id": contractID,
+			"doc_id":      docID,
+			"ver_id":      verID,
+			"operation":   "upload_attachments",
+			"count":       len(files),
+		})
 	}
 
 	redirectDocShowFlash(w, r, contractID, docID, fmt.Sprintf("Загружено приложений: %d шт.", len(files)))

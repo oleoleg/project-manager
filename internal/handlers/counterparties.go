@@ -16,12 +16,13 @@ import (
 )
 
 type CounterpartyHandler struct {
-	svc  *services.CounterpartyService
-	tmpl *template.Template
+	svc      *services.CounterpartyService
+	auditSvc *services.AuditService
+	tmpl     *template.Template
 }
 
-func NewCounterpartyHandler(svc *services.CounterpartyService, tmpl *template.Template) *CounterpartyHandler {
-	return &CounterpartyHandler{svc: svc, tmpl: tmpl}
+func NewCounterpartyHandler(svc *services.CounterpartyService, auditSvc *services.AuditService, tmpl *template.Template) *CounterpartyHandler {
+	return &CounterpartyHandler{svc: svc, auditSvc: auditSvc, tmpl: tmpl}
 }
 
 // ---------- List ----------
@@ -88,6 +89,14 @@ func (h *CounterpartyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит создания
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityCounterparty, c.ID, map[string]any{
+			"counterparty_id": c.ID,
+			"name":            c.Name,
+		})
+	}
+
 	http.Redirect(w, r, "/counterparties?flash="+urlEncode("Контрагент создан"), http.StatusSeeOther)
 }
 
@@ -130,6 +139,15 @@ func (h *CounterpartyHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит изменения
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityCounterparty, id, map[string]any{
+			"counterparty_id": id,
+			"name":            c.Name,
+			"operation":       "update",
+		})
+	}
+
 	http.Redirect(w, r, "/counterparties?flash="+urlEncode("Изменения сохранены"), http.StatusSeeOther)
 }
 
@@ -137,6 +155,8 @@ func (h *CounterpartyHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *CounterpartyHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	c, _ := h.svc.GetByID(r.Context(), id)
+
 	err := h.svc.Delete(r.Context(), id)
 	if errors.Is(err, db.ErrCounterpartyNotFound) {
 		http.NotFound(w, r)
@@ -147,6 +167,18 @@ func (h *CounterpartyHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	// Аудит удаления
+	if h.auditSvc != nil {
+		details := map[string]any{
+			"counterparty_id": id,
+		}
+		if c != nil {
+			details["name"] = c.Name
+		}
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityCounterparty, id, details)
+	}
+
 	http.Redirect(w, r, "/counterparties?flash="+urlEncode("Контрагент удалён"), http.StatusSeeOther)
 }
 

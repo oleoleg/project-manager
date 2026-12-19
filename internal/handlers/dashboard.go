@@ -22,10 +22,11 @@ type DashboardHandler struct {
 	actSvc      *services.ActService
 	userSvc     *services.UserService
 	cpSvc       *services.CounterpartyService
+	auditSvc    *services.AuditService
 	tmpl        *template.Template
 }
 
-func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, actSvc *services.ActService, userSvc *services.UserService, cpSvc *services.CounterpartyService, tmpl *template.Template) *DashboardHandler {
+func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, actSvc *services.ActService, userSvc *services.UserService, cpSvc *services.CounterpartyService, auditSvc *services.AuditService, tmpl *template.Template) *DashboardHandler {
 	return &DashboardHandler{
 		contractSvc: contractSvc,
 		stageSvc:    stageSvc,
@@ -33,6 +34,7 @@ func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *servic
 		actSvc:      actSvc,
 		userSvc:     userSvc,
 		cpSvc:       cpSvc,
+		auditSvc:    auditSvc,
 		tmpl:        tmpl,
 	}
 }
@@ -403,6 +405,14 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 		data["Users"] = users
 	}
 
+	// 14. Последние изменения (аудит)
+	if widgetMap["admin_last_changes"] {
+		recent, err := h.auditSvc.ListRecent(r.Context(), 10)
+		if err != nil {
+			log.Printf("dashboard: get audit recent: %v", err)
+		}
+		data["AuditRecent"] = recent
+	}
 	// ... остальные виджеты по аналогии ...
 
 	RenderTemplate(w, h.tmpl, "dashboard.html", data)

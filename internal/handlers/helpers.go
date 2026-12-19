@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/oleoleg/project-manager/internal/middleware"
@@ -76,4 +77,26 @@ func CanEditContract(r *http.Request, c *models.Contract) bool {
 		return true
 	}
 	return false
+}
+
+// LogAudit — универсальная обёртка для записи аудита из хендлеров.
+// Автоматически достаёт userID из контекста и IP из запроса.
+func LogAudit(
+	r *http.Request,
+	auditSvc *services.AuditService,
+	action, entity, entityID string,
+	details map[string]any,
+) {
+	if auditSvc == nil {
+		return
+	}
+	var userID *int64
+	if u := middleware.UserFromContext(r.Context()); u != nil {
+		userID = &u.ID
+	}
+	ip := r.RemoteAddr
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		ip = strings.Split(xff, ",")[0]
+	}
+	auditSvc.Log(r.Context(), userID, action, entity, entityID, details, ip)
 }

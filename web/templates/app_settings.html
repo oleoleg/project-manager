@@ -106,5 +106,40 @@
   </div>
 </div>
 
+<div class="collapsible">
+  <div class="collapsible-header"><h3>Журнал аудита</h3></div>
+  <div class="collapsible-body">
+    <p style="margin-bottom: 12px; font-size: 14px;">
+      Последняя очистка: <strong>{{ if .AuditLastClean }}{{ .AuditLastClean }}{{ else }}ещё не выполнялась{{ end }}</strong>
+    </p>
+
+    <form method="post" action="/admin/server-settings/audit/settings" class="form">
+      <div style="display: flex; align-items: center; gap: 24px; margin-bottom: 16px;">
+        <label class="inline-checkbox" style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
+          <input type="checkbox" name="auto_clean_audit_enabled" {{ if .AuditSettings.AutoCleanEnabled }}checked{{ end }}>
+          Включить автоочистку аудита
+        </label>
+        <label style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
+          Хранить (дней):
+          <input type="number" name="audit_retention_days" min="1" value="{{ .AuditSettings.RetentionDays }}" style="width: 80px; padding: 4px 8px;">
+        </label>
+        <label style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
+          День месяца:
+          <input type="number" name="audit_clean_day" min="1" max="28" value="{{ .AuditSettings.CleanDay }}" style="width: 60px; padding: 4px 8px;">
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+
+    <hr style="margin: 20px 0; border: none; border-top: 1px solid var(--border-soft);">
+
+    <form method="post" action="/admin/server-settings/audit/clear" style="margin-top: 15px;" onsubmit="return confirm('Очистить журнал аудита? Будут удалены записи старше указанного срока.');">
+      <button type="submit" class="btn btn-danger">Очистить сейчас</button>
+    </form>
+  </div>
+</div>
+
 {{ template "layout_footer" . }}
 {{ end }}

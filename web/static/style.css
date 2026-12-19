@@ -1893,6 +1893,8 @@ html[data-theme="dark"] .doc-badge--stage-review {
 .cat-lawyer { background: #e0e7ff; color: #3730a3; }
 .cat-base { background: #e2e8f0; color: #475569; }
 
+.cat-admin { background: #f1f5f9; color: #334155; }
+
 /* Темная тема */
 body.theme-dark .cat-base { background: #334155; color: #cbd5e1; }
 body.theme-dark .cat-analytics { background: #1e3a8a; color: #bfdbfe; }
@@ -1900,6 +1902,7 @@ body.theme-dark .cat-staff { background: #78350f; color: #fde68a; }
 body.theme-dark .cat-my-projects { background: #14532d; color: #bbf7d0; }
 body.theme-dark .cat-finance { background: #831843; color: #fbcfe8; }
 body.theme-dark .cat-lawyer { background: #312e81; color: #c7d2fe; }
+body.theme-dark .cat-admin { background: #1e293b; color: #cbd5e1; }
 
 .dashboard-widget {
     background: var(--surface);

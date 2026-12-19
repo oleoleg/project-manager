@@ -27,6 +27,8 @@
             {{ template "dashboard_admin_users" $data }}
         {{ else if eq . "quick_links" }}
             {{ template "dashboard_quick_links" $data }}
-            {{ end }}
+        {{ else if eq . "admin_last_changes" }}
+            {{ template "dashboard_admin_last_changes" $data }}
+        {{ end }}
     {{ end }}
 {{ end }}

@@ -34,8 +34,8 @@ document.addEventListener('DOMContentLoaded', function() {
         'contracts_stats': { name: 'Общая статистика по договорам', category: 'base' },
         'stages_stats': { name: 'Сводка этапов', category: 'base' },
         'quick_links': { name: 'Быстрые ссылки', category: 'base' },
-        'admin_users': { name: 'Пользователи', category: 'base' },
-        'admin_last_changes': { name: 'Последние изменения', category: 'base' }
+        'admin_users': { name: 'Пользователи', category: 'admin' },
+        'admin_last_changes': { name: 'Последние изменения', category: 'admin' }
     };
 
     const categoryLabels = {
@@ -45,7 +45,8 @@ document.addEventListener('DOMContentLoaded', function() {
         'directorate': 'Дирекция',
         'my-projects': 'Мои проекты',
         'finance': 'Финансы',
-        'lawyer': 'Юрист'
+        'lawyer': 'Юрист',
+        'admin': 'Администрирование'
     };
 
     // 1. Инициализация списков на основе текущего значения из БД

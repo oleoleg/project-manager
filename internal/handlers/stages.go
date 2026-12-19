@@ -25,6 +25,7 @@ type StageHandler struct {
 	cpSvc       *services.CounterpartyService
 	actSvc      *services.ActService
 	budgetSvc   *services.BudgetService
+	auditSvc    *services.AuditService
 	tmpl        *template.Template
 }
 
@@ -35,11 +36,12 @@ func NewStageHandler(
 	cpSvc *services.CounterpartyService,
 	actSvc *services.ActService,
 	budgetSvc *services.BudgetService,
+	auditSvc *services.AuditService,
 	tmpl *template.Template,
 ) *StageHandler {
 	return &StageHandler{
 		svc: svc, costSvc: costSvc, contractSvc: contractSvc,
-		cpSvc: cpSvc, actSvc: actSvc, budgetSvc: budgetSvc, tmpl: tmpl,
+		cpSvc: cpSvc, actSvc: actSvc, budgetSvc: budgetSvc, auditSvc: auditSvc, tmpl: tmpl,
 	}
 }
 
@@ -176,6 +178,15 @@ func (h *StageHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит создания этапа
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityStage, st.GUID, map[string]any{
+			"contract_id":  contractID,
+			"stage_guid":   st.GUID,
+			"stage_number": st.StageNumber,
+			"stage_name":   st.Name,
+		})
+	}
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages/"+st.GUID+"/edit?costs=1&flash="+url.QueryEscape("Этап создан. Теперь заполните затраты."), http.StatusSeeOther)
 }
 
@@ -230,6 +241,17 @@ func (h *StageHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит изменения этапа
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityStage, guid, map[string]any{
+			"contract_id":  contractID,
+			"stage_guid":   guid,
+			"stage_number": st.StageNumber,
+			"stage_name":   st.Name,
+			"opertion":     "update",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages?flash="+url.QueryEscape("Изменения сохранены"), http.StatusSeeOther)
 }
 
@@ -254,6 +276,16 @@ func (h *StageHandler) Move(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	// Аудит перемещения
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityStage, guid, map[string]any{
+			"contract_id": contractID,
+			"stage_guid":  guid,
+			"operation":   "move",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -262,6 +294,8 @@ func (h *StageHandler) Move(w http.ResponseWriter, r *http.Request) {
 func (h *StageHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 	guid := chi.URLParam(r, "guid")
+
+	stage, _ := h.svc.GetByID(r.Context(), guid)
 
 	err := h.svc.Delete(r.Context(), contractID, guid)
 	if errors.Is(err, db.ErrStageNotFound) {
@@ -273,6 +307,20 @@ func (h *StageHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	// Аудит удаления этапа
+	if h.auditSvc != nil {
+		details := map[string]any{
+			"contract_id": contractID,
+			"stage_guid":  guid,
+		}
+		if stage != nil {
+			details["stage_number"] = stage.StageNumber
+			details["stage_name"] = stage.Name
+		}
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityStage, guid, details)
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages?flash="+url.QueryEscape("Этап удалён"), http.StatusSeeOther)
 }
 
@@ -472,6 +520,7 @@ func (h *StageHandler) StageActSumJSON(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]float64{"sum": sum})
 }
 
+// CostsSave — сохранение затрат
 func (h *StageHandler) CostsSave(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 	_ = r.ParseForm()
@@ -570,6 +619,14 @@ func (h *StageHandler) CostsSave(w http.ResponseWriter, r *http.Request) {
 			stage.WorkKind = newWorkKind
 			_ = h.svc.Update(r.Context(), stage)
 		}
+	}
+
+	// Аудит сохранения затрат
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityStage, "", map[string]any{
+			"contract_id": contractID,
+			"operation":   "save_costs",
+		})
 	}
 
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages/costs?flash=Изменения+сохранены", http.StatusSeeOther)

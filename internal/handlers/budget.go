@@ -27,11 +27,12 @@ type BudgetHandler struct {
 	costSvc     *services.StageCostService
 	cpSvc       *services.CounterpartyService
 	reportsSvc  *services.ReportsService
+	auditSvc    *services.AuditService
 	tmpl        *template.Template
 }
 
-func NewBudgetHandler(svc *services.BudgetService, contractSvc *services.ContractService, stageSvc *services.StageService, costSvc *services.StageCostService, cpSvc *services.CounterpartyService, reportsSvc *services.ReportsService, tmpl *template.Template) *BudgetHandler {
-	return &BudgetHandler{svc: svc, contractSvc: contractSvc, stageSvc: stageSvc, costSvc: costSvc, cpSvc: cpSvc, reportsSvc: reportsSvc, tmpl: tmpl}
+func NewBudgetHandler(svc *services.BudgetService, contractSvc *services.ContractService, stageSvc *services.StageService, costSvc *services.StageCostService, cpSvc *services.CounterpartyService, reportsSvc *services.ReportsService, auditSvc *services.AuditService, tmpl *template.Template) *BudgetHandler {
+	return &BudgetHandler{svc: svc, contractSvc: contractSvc, stageSvc: stageSvc, costSvc: costSvc, cpSvc: cpSvc, reportsSvc: reportsSvc, auditSvc: auditSvc, tmpl: tmpl}
 }
 
 func (h *BudgetHandler) Index(w http.ResponseWriter, r *http.Request) {
@@ -224,6 +225,15 @@ func (h *BudgetHandler) Generate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит генерации плана
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityBudget, contractID, map[string]any{
+			"contract_id": contractID,
+			"operation":   "generate_plan",
+			"note":        note,
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget", http.StatusSeeOther)
 }
 
@@ -313,6 +323,14 @@ func (h *BudgetHandler) SaveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит сохранения настроек бюджета
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityBudget, contractID, map[string]any{
+			"contract_id": contractID,
+			"operation":   "save_settings",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget?flash=Настройки+сохранены", http.StatusSeeOther)
 }
 
@@ -326,6 +344,15 @@ func (h *BudgetHandler) DeleteSnapshot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	// Аудит удаления снимка
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityBudget, contractID, map[string]any{
+			"contract_id": contractID,
+			"snapshot_id": snapshotID,
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget?flash=Снимок+удален", http.StatusSeeOther)
 }
 
@@ -341,6 +368,15 @@ func (h *BudgetHandler) ActivateSnapshot(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// Аудит активации снимка
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityBudget, contractID, map[string]any{
+			"contract_id": contractID,
+			"snapshot_id": snapshotID,
+			"operation":   "activate_snapshot",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget?flash=Снимок+активирован+и+данные+восстановлены", http.StatusSeeOther)
 }
 
@@ -354,6 +390,16 @@ func (h *BudgetHandler) ApproveSnapshot(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	if h.auditSvc != nil {
+		details := map[string]any{
+			"contract_id": contractID,
+			"snapshot_id": snapshotID,
+			"operation":   "approve_snapshot",
+		}
+		LogAudit(r, h.auditSvc, models.AuditActionApprove, models.AuditEntityBudget, contractID, details)
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget?snapshot="+snapshotID, http.StatusSeeOther)
 }
 
@@ -366,6 +412,16 @@ func (h *BudgetHandler) UnapproveSnapshot(w http.ResponseWriter, r *http.Request
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	// Аудит отмены утверждения
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityBudget, contractID, map[string]any{
+			"contract_id": contractID,
+			"snapshot_id": snapshotID,
+			"operation":   "unapprove_snapshot",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget?snapshot="+snapshotID, http.StatusSeeOther)
 }
 
@@ -499,6 +555,14 @@ func (h *BudgetHandler) FactGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит генерации факта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id": contractID,
+			"operation":   "generate_fact",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget/fact?flash=Факт+успешно+сформирован", http.StatusSeeOther)
 }
 
@@ -509,6 +573,13 @@ func (h *BudgetHandler) FactDelete(w http.ResponseWriter, r *http.Request) {
 		log.Printf("delete fact: %v", err)
 		http.Error(w, "Ошибка удаления факта", http.StatusInternalServerError)
 		return
+	}
+
+	// Аудит удаления факта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id": contractID,
+		})
 	}
 
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget/fact?flash=Факт+удален", http.StatusSeeOther)
@@ -527,6 +598,15 @@ func (h *BudgetHandler) FactUpdate(w http.ResponseWriter, r *http.Request) {
 		log.Printf("update fact line: %v", err)
 		http.Error(w, "Ошибка сохранения", http.StatusInternalServerError)
 		return
+	}
+
+	// Аудит обновления строки факта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id": contractID,
+			"fact_id":     factID,
+			"operation":   "fact_update",
+		})
 	}
 
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget/fact", http.StatusSeeOther)
@@ -627,6 +707,14 @@ func (h *BudgetHandler) FactSaveForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Аудит массового сохранения факта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id": contractID,
+			"operation":   "save_form",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget/fact?flash=Изменения+сохранены", http.StatusSeeOther)
 }
 
@@ -656,6 +744,16 @@ func (h *BudgetHandler) FactAutoConfirmAutoRows(w http.ResponseWriter, r *http.R
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"success": true})
+
+	// Аудит автоквитирования
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionApprove, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id":    contractID,
+			"months":         payload.Months,
+			"confirm_months": payload.ConfirmMonths,
+			"operation":      "auto_confirm",
+		})
+	}
 }
 
 // parseCostsFromBudgetForm собирает затраты из формы создания новой версии
@@ -960,6 +1058,7 @@ func (h *BudgetHandler) PlanFactIndex(w http.ResponseWriter, r *http.Request) {
 func (h *BudgetHandler) FactDeleteRow(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	factID := r.FormValue("id")
+	contractID := chi.URLParam(r, "id")
 
 	if factID != "" {
 		// Вызываем метод удаления одной строки в сервисе (создадим его на след. шаге)
@@ -972,8 +1071,18 @@ func (h *BudgetHandler) FactDeleteRow(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`{"status":"ok"}`))
+
+	// Аудит удаления строки факта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id": contractID,
+			"fact_id":     factID,
+			"operation":   "fact_delete_row",
+		})
+	}
 }
 
+// FactAppendFromPlan дозаполнение факта из плана
 func (h *BudgetHandler) FactAppendFromPlan(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 	if err := h.svc.AppendMissingFactLinesFromPlan(r.Context(), contractID); err != nil {
@@ -981,6 +1090,15 @@ func (h *BudgetHandler) FactAppendFromPlan(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Ошибка дозаполнения факта: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	// Аудит дозаполнения факта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id": contractID,
+			"operation":   "append_from_plan",
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget/fact?flash=Факт+дозаполнен+из+активного+плана", http.StatusSeeOther)
 }
 
@@ -1015,6 +1133,14 @@ func (h *BudgetHandler) FactAppendSelected(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// Аудит добавления выбранных строк
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id": contractID,
+			"count":       len(payload.IDs),
+			"operation":   "fact_append_selected",
+		})
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -1668,6 +1794,15 @@ func (h *BudgetHandler) ImportFactExcel(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Аудит импорта факта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionImport, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id": contractID,
+			"operation":   "import_excel",
+			"rows":        len(linesToInsert),
+		})
+	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/budget/fact?flash=Импорт+успешно+завершен", http.StatusSeeOther)
 }
 
@@ -1753,4 +1888,13 @@ func (h *BudgetHandler) ExportBudgetExcel(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s_ФинПлан.xlsx"`, contractID))
 	f.Write(w)
+
+	// Аудит экспорта факта
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionExport, models.AuditEntityBudgetFact, contractID, map[string]any{
+			"contract_id": contractID,
+			"operation":   "export_excel",
+			"rows":        len(exportFactRows),
+		})
+	}
 }

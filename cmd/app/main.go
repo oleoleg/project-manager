@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"html/template"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -239,6 +241,103 @@ func startHTTPServer(stopCh <-chan struct{}) {
 		"safeHTML": func(s string) template.HTML {
 			return template.HTML(s)
 		},
+		"auditDetails": func(details string) string {
+			if details == "" {
+				return "—"
+			}
+			var m map[string]any
+			if err := json.Unmarshal([]byte(details), &m); err != nil {
+				return details
+			}
+
+			if len(m) == 0 {
+				return "—"
+			}
+
+			// Сортируем ключи для стабильности
+			keys := make([]string, 0, len(m))
+			for k := range m {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+
+			var parts []string
+			for _, k := range keys {
+				parts = append(parts, fmt.Sprintf("%s: %v", k, m[k]))
+			}
+			return strings.Join(parts, "; ")
+		},
+		"auditActionText": func(action, entity, entityID string) string {
+			// Роды сущностей: мужской (m) / женский (f)
+			entityMap := map[string]struct {
+				Name string
+				Fem  bool
+			}{
+				"contract":        {"договор", false},
+				"stage":           {"этап", false},
+				"act":             {"акт", false},
+				"act_attachment":  {"приложение к акту", false},
+				"budget":          {"бюджет", false},
+				"budget_fact":     {"факт бюджета", false},
+				"user":            {"пользователь", false},
+				"counterparty":    {"контрагент", false},
+				"document":        {"документ", false},
+				"server_settings": {"настройка сервера", true},
+				"unknown":         {"запись", true},
+			}
+
+			e, ok := entityMap[entity]
+			if !ok {
+				e = struct {
+					Name string
+					Fem  bool
+				}{entity, false}
+			}
+
+			var verb string
+			switch action {
+			case "create":
+				if e.Fem {
+					verb = "Создана"
+				} else {
+					verb = "Создан"
+				}
+			case "update":
+				if e.Fem {
+					verb = "Изменена"
+				} else {
+					verb = "Изменён"
+				}
+			case "delete":
+				if e.Fem {
+					verb = "Удалена"
+				} else {
+					verb = "Удалён"
+				}
+			case "approve":
+				if e.Fem {
+					verb = "Утверждена"
+				} else {
+					verb = "Утверждён"
+				}
+			case "login":
+				verb = "Вход"
+			case "view":
+				verb = "Просмотр"
+			case "export":
+				verb = "Экспорт"
+			case "import":
+				verb = "Импорт"
+			default:
+				verb = action
+			}
+
+			res := verb + " " + e.Name
+			if entityID != "" {
+				res += " #" + entityID
+			}
+			return res
+		},
 	})
 
 	// 1. Загружаем основные шаблоны
@@ -276,6 +375,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	actRepo := db.NewActRepo(pool)
 	budgetRepo := db.NewBudgetRepo(pool)
 	docRepo := db.NewDocumentRepo(pool)
+	auditRepo := db.NewAuditRepo(pool)
 
 	// =====================================================
 	// 6. Сервисы
@@ -288,20 +388,22 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	stageSvc := services.NewStageService(stageRepo)
 	stageCostSvc := services.NewStageCostService(stageCostRepo)
 	actSvc := services.NewActService(actRepo, stageRepo)
-	serverSettingsSvc := services.NewServerSettingsService(ctx, settingsRepo, cfg, baseDir)
+	serverSettingsSvc := services.NewServerSettingsService(ctx, settingsRepo, auditRepo, cfg, baseDir)
 	reportsClient := clients.NewReportsClient(serverSettingsSvc.ReportsAPIURL)
 	reportsSvc := services.NewReportsService(reportsClient)
 	budgetSvc := services.NewBudgetService(budgetRepo, reportsClient)
 	docxTemplatesDir := filepath.Join(baseDir, "templates_docx")
 	docSvc := services.NewDocumentService(docRepo, contractRepo, counterpartyRepo, docxTemplatesDir)
+	auditSvc := services.NewAuditService(auditRepo)
 
 	go func() {
-		ticker := time.NewTicker(24 * time.Hour)
+		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
 				serverSettingsSvc.CheckAndCleanLog(ctx)
+				serverSettingsSvc.CheckAndCleanAudit(ctx)
 			case <-stopCh:
 				return
 			}
@@ -313,16 +415,16 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	// =====================================================
 	authH := handlers.NewAuthHandler(authSvc, sessMgr, tmpl)
 	settingsH := handlers.NewSettingsHandler(userSvc, tmpl)
-	counterpartyH := handlers.NewCounterpartyHandler(counterpartySvc, tmpl)
-	contractH := handlers.NewContractHandler(contractSvc, counterpartySvc, stageSvc, stageCostSvc, budgetSvc, tmpl)
-	stageH := handlers.NewStageHandler(stageSvc, stageCostSvc, contractSvc, counterpartySvc, actSvc, budgetSvc, tmpl)
-	adminUserH := handlers.NewAdminUserHandler(userSvc, tmpl)
-	actH := handlers.NewActHandler(actSvc, stageSvc, contractSvc, tmpl)
-	budgetH := handlers.NewBudgetHandler(budgetSvc, contractSvc, stageSvc, stageCostSvc, counterpartySvc, reportsSvc, tmpl)
+	counterpartyH := handlers.NewCounterpartyHandler(counterpartySvc, auditSvc, tmpl)
+	contractH := handlers.NewContractHandler(contractSvc, counterpartySvc, stageSvc, stageCostSvc, budgetSvc, auditSvc, tmpl)
+	stageH := handlers.NewStageHandler(stageSvc, stageCostSvc, contractSvc, counterpartySvc, actSvc, budgetSvc, auditSvc, tmpl)
+	adminUserH := handlers.NewAdminUserHandler(userSvc, auditSvc, tmpl)
+	actH := handlers.NewActHandler(actSvc, stageSvc, contractSvc, auditSvc, tmpl)
+	budgetH := handlers.NewBudgetHandler(budgetSvc, contractSvc, stageSvc, stageCostSvc, counterpartySvc, reportsSvc, auditSvc, tmpl)
 	reportsH := handlers.NewReportsHandler(reportsSvc, contractSvc, tmpl)
-	docH := handlers.NewDocumentHandler(docSvc, contractSvc, counterpartySvc, tmpl)
-	serverSettingsH := handlers.NewServerSettingsHandler(serverSettingsSvc, baseDir, tmpl)
-	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, actSvc, userSvc, counterpartySvc, tmpl)
+	docH := handlers.NewDocumentHandler(docSvc, contractSvc, counterpartySvc, auditSvc, tmpl)
+	serverSettingsH := handlers.NewServerSettingsHandler(serverSettingsSvc, auditSvc, baseDir, tmpl)
+	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, actSvc, userSvc, counterpartySvc, auditSvc, tmpl)
 
 	// =====================================================
 	// 8. Роутер
@@ -526,6 +628,8 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Get("/admin/server-settings/log/download", serverSettingsH.DownloadLog)
 			r.Post("/admin/server-settings/log/clear", serverSettingsH.ClearLog)
 			r.Post("/admin/server-settings/log/settings", serverSettingsH.SaveLogSettings)
+			r.Post("/admin/server-settings/audit/settings", serverSettingsH.SaveAuditSettings)
+			r.Post("/admin/server-settings/audit/clear", serverSettingsH.ClearAudit)
 		})
 	})
 
