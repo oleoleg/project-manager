@@ -21,7 +21,7 @@
 
         // Клик по «Акты» для восстановления
         nameBox.textContent = data.stageName || '';
-        addBtn.href = `/contracts/${data.contractID}/stages/${data.stageGUID}/acts/new`;
+        addBtn.href = `/contracts/${data.contractID}/acts/new?stage=${data.stageGUID}&return_to=stages`;
 
         listBox.innerHTML = '<p class="muted">Загрузка…</p>';
         modal.hidden = false;
@@ -47,7 +47,7 @@
         const stageName = btn.dataset.stageName || '';
 
         nameBox.textContent = stageName;
-        addBtn.href = `/contracts/${contractID}/stages/${stageGUID}/acts/new`;
+        addBtn.href = `/contracts/${contractID}/acts/new?stage=${stageGUID}&return_to=stages`;
 
         listBox.innerHTML = '<p class="muted">Загрузка…</p>';
         modal.hidden = false;

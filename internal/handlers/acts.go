@@ -22,12 +22,124 @@ type ActHandler struct {
 	svc         *services.ActService
 	stageSvc    *services.StageService
 	contractSvc *services.ContractService
+	cpSvc       *services.CounterpartyService
 	auditSvc    *services.AuditService
 	tmpl        *template.Template
 }
 
-func NewActHandler(svc *services.ActService, stageSvc *services.StageService, contractSvc *services.ContractService, auditSvc *services.AuditService, tmpl *template.Template) *ActHandler {
-	return &ActHandler{svc: svc, stageSvc: stageSvc, contractSvc: contractSvc, auditSvc: auditSvc, tmpl: tmpl}
+func NewActHandler(svc *services.ActService, stageSvc *services.StageService, contractSvc *services.ContractService, cpSvc *services.CounterpartyService, auditSvc *services.AuditService, tmpl *template.Template) *ActHandler {
+	return &ActHandler{svc: svc, stageSvc: stageSvc, contractSvc: contractSvc, cpSvc: cpSvc, auditSvc: auditSvc, tmpl: tmpl}
+}
+
+func (h *ActHandler) ActsIndex(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+
+	contract, err := h.contractSvc.GetByID(r.Context(), contractID)
+	if err != nil || contract == nil {
+		http.Error(w, "Договор не найден", http.StatusNotFound)
+		return
+	}
+
+	stages, _ := h.stageSvc.List(r.Context(), contractID)
+	acts, err := h.svc.ListByContract(r.Context(), contractID)
+	if err != nil {
+		log.Printf("acts index list: %v", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+
+	// Вид отображения
+	view := r.URL.Query().Get("view")
+	if view != "list" {
+		view = "stages"
+	}
+
+	// --- Итоги ---
+	// Всего этапов
+	totalStages := len(stages)
+
+	// Закрыто по актам (сумма closed_by_acts по этапам)
+	var totalClosed float64
+	for _, s := range stages {
+		totalClosed += s.ClosedByActs
+	}
+
+	// Сумма закрытия = сумма распределений актов по этапам
+	var totalActSums float64
+	for _, aw := range acts {
+		for _, l := range aw.Links {
+			totalActSums += l.Amount
+		}
+	}
+
+	// Стоимость договора (сумма cost этапов) и остаток
+	var totalCost float64
+	for _, s := range stages {
+		totalCost += s.Cost
+	}
+	remaining := totalCost - totalClosed
+
+	// --- Группировка по этапам ---
+	// map[stageGUID] -> список актов (каждый акт + сумма на этот этап)
+	type StageActView struct {
+		Act         models.Act
+		Amount      float64
+		Attachments []models.ActAttachment
+	}
+	type StageGroup struct {
+		Stage models.Stage
+		Acts  []StageActView
+	}
+
+	stageGroups := make([]StageGroup, 0, len(stages))
+	// index этапа по GUID
+	stageIdx := make(map[string]int, len(stages))
+	for i, s := range stages {
+		stageIdx[s.GUID] = i
+		stageGroups = append(stageGroups, StageGroup{Stage: s})
+	}
+	for _, aw := range acts {
+		for _, l := range aw.Links {
+			if idx, ok := stageIdx[l.Stage.GUID]; ok {
+				stageGroups[idx].Acts = append(stageGroups[idx].Acts, StageActView{
+					Act:         aw.Act,
+					Amount:      l.Amount,
+					Attachments: aw.Attachments,
+				})
+			}
+		}
+	}
+
+	data := ContractBaseData(r, "Акты договора "+contractID, contract, h.cpSvc)
+	data["CanEdit"] = CanEditContract(r, contract)
+	data["Stages"] = stages
+	data["Acts"] = acts
+	data["StageGroups"] = stageGroups
+	data["View"] = view
+
+	// Итоги
+	data["TotalStages"] = totalStages
+	data["TotalClosed"] = totalClosed
+	data["TotalActSums"] = totalActSums
+	data["TotalCost"] = totalCost
+	data["Remaining"] = remaining
+
+	// Статусы этапов (для иконок/тегов, как на странице этапов)
+	stageStatuses := models.GetStageStatuses()
+	data["StageStatuses"] = stageStatuses
+	data["StageStatusName"] = func(code int16) string {
+		for _, s := range stageStatuses {
+			if s.Code == code {
+				return s.Name
+			}
+		}
+		return ""
+	}
+
+	// Акт: справочник видов (для отображения вида)
+	data["ActKindName"] = func(code string) string { return models.ActKindName(code) }
+
+	RenderTemplate(w, h.tmpl, "acts_list.html", data)
 }
 
 // ======================= JSON API =======================
@@ -176,17 +288,29 @@ func (h *ActHandler) SumJSON(w http.ResponseWriter, r *http.Request) {
 
 func (h *ActHandler) NewForm(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
-	stageGUID := chi.URLParam(r, "guid")
 
-	stage, err := h.stageSvc.GetByID(r.Context(), stageGUID)
-	if err != nil {
+	contract, err := h.contractSvc.GetByID(r.Context(), contractID)
+	if err != nil || contract == nil {
 		http.NotFound(w, r)
 		return
 	}
-	contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
 
-	// Список этапов этого договора — для выбора, куда распределить сумму.
 	stages, _ := h.stageSvc.List(r.Context(), contractID)
+
+	// Предвыбранный этап (если передан ?stage=)
+	var stage *models.Stage
+	stageGUID := r.URL.Query().Get("stage")
+	if stageGUID != "" {
+		if st, err := h.stageSvc.GetByID(r.Context(), stageGUID); err == nil {
+			stage = st
+		}
+	}
+
+	// return_to: stages | acts (по умолчанию stages)
+	returnTo := r.URL.Query().Get("return_to")
+	if returnTo != "acts" {
+		returnTo = "stages"
+	}
 
 	data := BaseData(r, "Новый акт")
 	data["Contract"] = contract
@@ -196,12 +320,18 @@ func (h *ActHandler) NewForm(w http.ResponseWriter, r *http.Request) {
 	data["ActKinds"] = models.ActKindRefs()
 	data["IsNew"] = true
 	data["Error"] = ""
+	data["ReturnTo"] = returnTo
+
 	RenderTemplate(w, h.tmpl, "acts_form.html", data)
 }
 
 func (h *ActHandler) EditForm(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 	actGUID := chi.URLParam(r, "actGuid")
+	returnTo := r.URL.Query().Get("return_to")
+	if returnTo != "acts" {
+		returnTo = "stages"
+	}
 
 	act, err := h.svc.GetByID(r.Context(), actGUID)
 	if err != nil {
@@ -221,43 +351,43 @@ func (h *ActHandler) EditForm(w http.ResponseWriter, r *http.Request) {
 	data["Links"] = links
 	data["IsNew"] = false
 	data["Error"] = ""
+	data["ReturnTo"] = returnTo
 	RenderTemplate(w, h.tmpl, "acts_form.html", data)
 }
 
 // Create создаёт акт.
 func (h *ActHandler) Create(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
-	stageGUID := chi.URLParam(r, "guid")
 
 	act := parseActForm(r)
 
-	// Если распределение свёрнуто (distribution_expanded пусто) —
-	// привязываем всю сумму акта к текущему этапу.
+	// Этап по умолчанию: из скрытого поля default_stage_guid (если не развёрнуто)
+	// или из links (если развёрнуто). Если развёрнуто — links уже содержат этапы.
 	var links []models.ActStageLink
 	if act.DistributionExpanded {
 		links = parseStageLinks(r)
 	}
 	if len(links) == 0 {
+		// Не развёрнуто — берём этап по умолчанию
+		stageGUID := strings.TrimSpace(r.FormValue("default_stage_guid"))
+		if stageGUID == "" {
+			// fallback: первый непустой stage_guid из формы (если пользователь выбрал в таблице)
+			if sg := strings.TrimSpace(r.FormValue("stage_guid")); sg != "" {
+				stageGUID = sg
+			}
+		}
+		if stageGUID == "" {
+			// ошибка: этап не выбран
+			h.renderNewFormError(w, r, contractID, act, "Выберите этап")
+			return
+		}
 		links = []models.ActStageLink{
 			{StageGUID: stageGUID, Amount: act.Amount},
 		}
 	}
 
 	if err := h.svc.Create(r.Context(), act, links); err != nil {
-		stage, _ := h.stageSvc.GetByID(r.Context(), stageGUID)
-		contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
-		stages, _ := h.stageSvc.List(r.Context(), contractID)
-		data := BaseData(r, "Новый акт")
-		data["Contract"] = contract
-		data["Stage"] = stage
-		data["Stages"] = stages
-		data["Act"] = act
-		data["ActKinds"] = models.ActKindRefs()
-		data["IsNew"] = true
-		data["Error"] = humanizeActError(err)
-		data["Links"] = parseStageLinks(r)
-		w.WriteHeader(http.StatusBadRequest)
-		RenderTemplate(w, h.tmpl, "acts_form.html", data)
+		h.renderNewFormError(w, r, contractID, act, humanizeActError(err))
 		return
 	}
 
@@ -271,6 +401,12 @@ func (h *ActHandler) Create(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// return_to
+	returnTo := r.FormValue("return_to")
+	if returnTo == "acts" {
+		http.Redirect(w, r, "/contracts/"+contractID+"/acts", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -328,6 +464,11 @@ func (h *ActHandler) Update(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	returnTo := r.FormValue("return_to")
+	if returnTo == "acts" {
+		http.Redirect(w, r, "/contracts/"+contractID+"/acts", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -385,6 +526,11 @@ func (h *ActHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityAct, actGUID, details)
 	}
 
+	returnTo := r.FormValue("return_to")
+	if returnTo == "acts" {
+		http.Redirect(w, r, "/contracts/"+contractID+"/acts", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -409,6 +555,10 @@ func (h *ActHandler) OpenFile(w http.ResponseWriter, r *http.Request) {
 func (h *ActHandler) NewAttachmentForm(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
 	actGUID := chi.URLParam(r, "actGuid")
+	returnTo := r.URL.Query().Get("return_to")
+	if returnTo != "acts" {
+		returnTo = "stages"
+	}
 
 	act, err := h.svc.GetByID(r.Context(), actGUID)
 	if err != nil {
@@ -424,6 +574,36 @@ func (h *ActHandler) NewAttachmentForm(w http.ResponseWriter, r *http.Request) {
 	data["ActKinds"] = models.ActKindRefs()
 	data["IsNew"] = true
 	data["Error"] = ""
+	data["ReturnTo"] = returnTo
+	RenderTemplate(w, h.tmpl, "act_attachments_form.html", data)
+}
+
+// EditAttachmentForm — форма редактирования приложения.
+func (h *ActHandler) EditAttachmentForm(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+	attGUID := chi.URLParam(r, "attGuid")
+	returnTo := r.URL.Query().Get("return_to")
+	if returnTo != "acts" {
+		returnTo = "stages"
+	}
+
+	att, err := h.svc.GetAttachmentByID(r.Context(), attGUID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
+	act, _ := h.svc.GetByID(r.Context(), att.ActGUID)
+
+	data := BaseData(r, "Приложение")
+	data["Contract"] = contract
+	data["Act"] = act
+	data["Attachment"] = att
+	data["ActKinds"] = models.ActKindRefs()
+	data["IsNew"] = false
+	data["Error"] = ""
+	data["ReturnTo"] = returnTo
+
 	RenderTemplate(w, h.tmpl, "act_attachments_form.html", data)
 }
 
@@ -459,6 +639,61 @@ func (h *ActHandler) CreateAttachment(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	returnTo := r.FormValue("return_to")
+	if returnTo == "acts" {
+		http.Redirect(w, r, "/contracts/"+contractID+"/acts", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
+}
+
+// UpdateAttachment — сохранение приложения.
+func (h *ActHandler) UpdateAttachment(w http.ResponseWriter, r *http.Request) {
+	contractID := chi.URLParam(r, "id")
+	attGUID := chi.URLParam(r, "attGuid")
+
+	a := parseAttachmentForm(r)
+	a.GUID = attGUID
+
+	// ActGUID оставляем тем же — приложение нельзя переносить между актами.
+	existing, err := h.svc.GetAttachmentByID(r.Context(), attGUID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	a.ActGUID = existing.ActGUID
+
+	if err := h.svc.UpdateAttachment(r.Context(), a); err != nil {
+		act, _ := h.svc.GetByID(r.Context(), existing.ActGUID)
+		contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
+		data := BaseData(r, "Приложение")
+		data["Contract"] = contract
+		data["Act"] = act
+		data["Attachment"] = a
+		data["ActKinds"] = models.ActKindRefs()
+		data["IsNew"] = false
+		data["Error"] = humanizeActError(err)
+		w.WriteHeader(http.StatusBadRequest)
+		RenderTemplate(w, h.tmpl, "act_attachments_form.html", data)
+		return
+	}
+
+	// Аудит изменения приложения
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityActAttachment, attGUID, map[string]any{
+			"contract_id":     contractID,
+			"act_guid":        existing.ActGUID,
+			"attachment":      attGUID,
+			"attachment_name": a.Name,
+			"operation":       "update_act_attachment",
+		})
+	}
+
+	returnTo := r.FormValue("return_to")
+	if returnTo == "acts" {
+		http.Redirect(w, r, "/contracts/"+contractID+"/acts", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -487,6 +722,11 @@ func (h *ActHandler) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
 		LogAudit(r, h.auditSvc, models.AuditActionDelete, models.AuditEntityActAttachment, attGUID, details)
 	}
 
+	returnTo := r.FormValue("return_to")
+	if returnTo == "acts" {
+		http.Redirect(w, r, "/contracts/"+contractID+"/acts", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
 }
 
@@ -703,70 +943,26 @@ func (h *ActHandler) SetClosed(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// EditAttachmentForm — форма редактирования приложения.
-func (h *ActHandler) EditAttachmentForm(w http.ResponseWriter, r *http.Request) {
-	contractID := chi.URLParam(r, "id")
-	attGUID := chi.URLParam(r, "attGuid")
-
-	att, err := h.svc.GetAttachmentByID(r.Context(), attGUID)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
+// renderNewFormError — вспомогательная для рендера формы нового акта с ошибкой
+func (h *ActHandler) renderNewFormError(w http.ResponseWriter, r *http.Request, contractID string, act *models.Act, errMsg string) {
 	contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
-	act, _ := h.svc.GetByID(r.Context(), att.ActGUID)
+	stages, _ := h.stageSvc.List(r.Context(), contractID)
 
-	data := BaseData(r, "Приложение")
+	returnTo := r.FormValue("return_to")
+	if returnTo != "acts" {
+		returnTo = "stages"
+	}
+
+	data := BaseData(r, "Новый акт")
 	data["Contract"] = contract
+	data["Stages"] = stages
 	data["Act"] = act
-	data["Attachment"] = att
 	data["ActKinds"] = models.ActKindRefs()
-	data["IsNew"] = false
-	data["Error"] = ""
-	RenderTemplate(w, h.tmpl, "act_attachments_form.html", data)
-}
+	data["IsNew"] = true
+	data["Error"] = errMsg
+	data["ReturnTo"] = returnTo
+	data["Links"] = parseStageLinks(r)
 
-// UpdateAttachment — сохранение приложения.
-func (h *ActHandler) UpdateAttachment(w http.ResponseWriter, r *http.Request) {
-	contractID := chi.URLParam(r, "id")
-	attGUID := chi.URLParam(r, "attGuid")
-
-	a := parseAttachmentForm(r)
-	a.GUID = attGUID
-
-	// ActGUID оставляем тем же — приложение нельзя переносить между актами.
-	existing, err := h.svc.GetAttachmentByID(r.Context(), attGUID)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	a.ActGUID = existing.ActGUID
-
-	if err := h.svc.UpdateAttachment(r.Context(), a); err != nil {
-		act, _ := h.svc.GetByID(r.Context(), existing.ActGUID)
-		contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
-		data := BaseData(r, "Приложение")
-		data["Contract"] = contract
-		data["Act"] = act
-		data["Attachment"] = a
-		data["ActKinds"] = models.ActKindRefs()
-		data["IsNew"] = false
-		data["Error"] = humanizeActError(err)
-		w.WriteHeader(http.StatusBadRequest)
-		RenderTemplate(w, h.tmpl, "act_attachments_form.html", data)
-		return
-	}
-
-	// Аудит изменения приложения
-	if h.auditSvc != nil {
-		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityActAttachment, attGUID, map[string]any{
-			"contract_id":     contractID,
-			"act_guid":        existing.ActGUID,
-			"attachment":      attGUID,
-			"attachment_name": a.Name,
-			"operation":       "update_act_attachment",
-		})
-	}
-
-	http.Redirect(w, r, "/contracts/"+contractID+"/stages", http.StatusSeeOther)
+	w.WriteHeader(http.StatusBadRequest)
+	RenderTemplate(w, h.tmpl, "acts_form.html", data)
 }

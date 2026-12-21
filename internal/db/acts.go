@@ -26,6 +26,10 @@ const actColumns = `
 	guid, kind, kind_custom, name, amount, sign_date,
 	file_path, note, distribution_expanded, created_at, updated_at
 `
+const actColumnsWithPrefix = `
+	a.guid, a.kind, a.kind_custom, a.name, a.amount, a.sign_date,
+	a.file_path, a.note, a.distribution_expanded, a.created_at, a.updated_at
+`
 
 func scanAct(row pgx.Row, a *models.Act) error {
 	return row.Scan(
@@ -380,4 +384,126 @@ func (r *ActRepo) GetStats(ctx context.Context, year int) (*ActStats, error) {
 	}
 
 	return stats, nil
+}
+
+// ActLink — связь акта с этапом (этап + сумма на этот этап).
+type ActLink struct {
+	Stage  models.Stage
+	Amount float64
+}
+
+// ActWithLinks — акт + его связи с этапами + приложения.
+type ActWithLinks struct {
+	Act         models.Act
+	Links       []ActLink
+	Attachments []models.ActAttachment
+}
+
+// ListByContract возвращает все акты договора (через act_stages → stages.contract_id),
+// с привязками к этапам (этап + сумма) и приложениями.
+func (r *ActRepo) ListByContract(ctx context.Context, contractID string) ([]ActWithLinks, error) {
+	// 1. Акты договора (уникальные)
+	actRows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT `+actColumnsWithPrefix+`
+		FROM acts a
+		JOIN act_stages ast ON ast.act_guid = a.guid
+		JOIN stages s ON s.guid = ast.stage_guid
+		WHERE s.contract_id = $1
+		ORDER BY a.sign_date NULLS LAST, a.created_at
+	`, contractID)
+	if err != nil {
+		return nil, fmt.Errorf("list acts by contract: %w", err)
+	}
+	defer actRows.Close()
+
+	var acts []models.Act
+	for actRows.Next() {
+		var a models.Act
+		if err := scanAct(actRows, &a); err != nil {
+			return nil, err
+		}
+		acts = append(acts, a)
+	}
+	if err := actRows.Err(); err != nil {
+		return nil, err
+	}
+	if len(acts) == 0 {
+		return nil, nil
+	}
+
+	// 2. Связи акт ↔ этап (с суммой)
+	// Используем stageColumnsWithPrefix (s.*) — чтобы не было неоднозначности с acts.
+	linkRows, err := r.pool.Query(ctx, `
+		SELECT ast.act_guid, ast.amount, `+stageColumnsWithPrefix+`
+		FROM act_stages ast
+		JOIN stages s ON s.guid = ast.stage_guid
+		WHERE s.contract_id = $1
+	`, contractID)
+	if err != nil {
+		return nil, fmt.Errorf("list act links: %w", err)
+	}
+	defer linkRows.Close()
+
+	linksByAct := make(map[string][]ActLink)
+	for linkRows.Next() {
+		var actGUID string
+		var amount float64
+		var st models.Stage
+
+		if err := linkRows.Scan(
+			&actGUID, &amount,
+			&st.GUID, &st.ContractID, &st.RowOrder, &st.StageNumber, &st.Name, &st.Cost,
+			&st.ClosedByActs, &st.ClosedByActsManual, &st.VATPercent, &st.AdvancePercent,
+			&st.StartConditions, &st.EndConditions, &st.StartDatePlan, &st.CloseDatePlan,
+			&st.ResponsiblePerson, &st.StatusCode, &st.WorkKind, &st.Note,
+			&st.CreatedAt, &st.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		linksByAct[actGUID] = append(linksByAct[actGUID], ActLink{Stage: st, Amount: amount})
+	}
+	if err := linkRows.Err(); err != nil {
+		return nil, err
+	}
+
+	// 3. Приложения для этих актов
+	attRows, err := r.pool.Query(ctx, `
+		SELECT att.guid, att.act_guid, att.kind, att.kind_custom, att.name,
+		       att.file_path, att.note, att.created_at, att.updated_at
+		FROM act_attachments att
+		WHERE att.act_guid IN (
+			SELECT DISTINCT ast.act_guid
+			FROM act_stages ast
+			JOIN stages s ON s.guid = ast.stage_guid
+			WHERE s.contract_id = $1
+		)
+		ORDER BY att.created_at
+	`, contractID)
+	if err != nil {
+		return nil, fmt.Errorf("list act attachments: %w", err)
+	}
+	defer attRows.Close()
+
+	attsByAct := make(map[string][]models.ActAttachment)
+	for attRows.Next() {
+		var a models.ActAttachment
+		if err := scanAttachment(attRows, &a); err != nil {
+			return nil, err
+		}
+		attsByAct[a.ActGUID] = append(attsByAct[a.ActGUID], a)
+	}
+	if err := attRows.Err(); err != nil {
+		return nil, err
+	}
+
+	// 4. Собираем
+	res := make([]ActWithLinks, 0, len(acts))
+	for _, a := range acts {
+		res = append(res, ActWithLinks{
+			Act:         a,
+			Links:       linksByAct[a.GUID],
+			Attachments: attsByAct[a.GUID],
+		})
+	}
+	return res, nil
 }

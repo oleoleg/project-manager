@@ -80,6 +80,10 @@ func (s *ActService) ListByStage(ctx context.Context, stageGUID string) ([]model
 	return s.repo.ListByStage(ctx, stageGUID)
 }
 
+func (s *ActService) ListByContract(ctx context.Context, contractID string) ([]db.ActWithLinks, error) {
+	return s.repo.ListByContract(ctx, contractID)
+}
+
 // Create создаёт акт и привязывает его к этапам (links).
 func (s *ActService) Create(ctx context.Context, a *models.Act, links []models.ActStageLink) error {
 	if err := s.Validate(a); err != nil {

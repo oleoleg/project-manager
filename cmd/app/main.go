@@ -322,7 +322,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	contractH := handlers.NewContractHandler(contractSvc, counterpartySvc, stageSvc, stageCostSvc, budgetSvc, auditSvc, tmpl)
 	stageH := handlers.NewStageHandler(stageSvc, stageCostSvc, contractSvc, counterpartySvc, actSvc, budgetSvc, auditSvc, tmpl)
 	adminUserH := handlers.NewAdminUserHandler(userSvc, auditSvc, tmpl)
-	actH := handlers.NewActHandler(actSvc, stageSvc, contractSvc, auditSvc, tmpl)
+	actH := handlers.NewActHandler(actSvc, stageSvc, contractSvc, counterpartySvc, auditSvc, tmpl)
 	budgetH := handlers.NewBudgetHandler(budgetSvc, contractSvc, stageSvc, stageCostSvc, counterpartySvc, reportsSvc, auditSvc, tmpl)
 	reportsH := handlers.NewReportsHandler(reportsSvc, contractSvc, tmpl)
 	docH := handlers.NewDocumentHandler(docSvc, contractSvc, counterpartySvc, auditSvc, tmpl)
@@ -387,7 +387,8 @@ func startHTTPServer(stopCh <-chan struct{}) {
 		r.Get("/contracts/{id}/stages/{guid}/acts/sum.json", actH.SumJSON)
 		r.Get("/contracts/{id}/stages/{guid}/act-sum.json", stageH.StageActSumJSON)
 
-		// Формы  акта
+		// Акты
+		r.Get("/contracts/{id}/acts", actH.ActsIndex)
 		r.Get("/contracts/{id}/acts/{actGuid}/open", actH.OpenFile)
 
 		// Приложения акта
@@ -448,8 +449,8 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Get("/contracts/{id}/stages/new", stageH.New)
 			r.Get("/contracts/{id}/stages/{guid}/edit", stageH.Edit)
 
-			r.Get("/contracts/{id}/stages/{guid}/acts/new", actH.NewForm)
-			r.Post("/contracts/{id}/stages/{guid}/acts", actH.Create)
+			r.Get("/contracts/{id}/acts/new", actH.NewForm)
+			r.Post("/contracts/{id}/acts", actH.Create)
 			r.Post("/contracts/{id}/stages/{guid}/acts/toggle-manual", actH.ToggleStageManual)
 			r.Post("/contracts/{id}/stages/{guid}/acts/set-closed", actH.SetClosed)
 			r.Get("/contracts/{id}/acts/{actGuid}/edit", actH.EditForm)

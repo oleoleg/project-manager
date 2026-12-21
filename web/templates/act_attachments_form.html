@@ -5,7 +5,11 @@
 {{ $act := .Act }}
 
 <p class="back-link">
-    <a href="/contracts/{{ .Contract.ID }}/stages">← Назад к этапам</a>
+    {{ if eq .ReturnTo "acts" }}
+        <a href="/contracts/{{ .Contract.ID }}/acts">← Назад к актам</a>
+    {{ else }}
+        <a href="/contracts/{{ .Contract.ID }}/stages">← Назад к этапам</a>
+    {{ end }}
 </p>
 
 <div class="page-header">
@@ -28,7 +32,7 @@
 <form method="post"
       action="{{ if $isNew }}/contracts/{{ .Contract.ID }}/acts/{{ $act.GUID }}/attachments{{ else }}/contracts/{{ .Contract.ID }}/attachments/{{ $a.GUID }}{{ end }}"
       class="form">
-
+     <input type="hidden" name="return_to" value="{{ .ReturnTo }}">
     <label>
         Файл приложения (путь на сервере)
         <div class="file-input-row">
@@ -66,7 +70,11 @@
 
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">Сохранить</button>
-        <a href="/contracts/{{ .Contract.ID }}/stages" class="btn">Отмена</a>
+        {{ if eq .ReturnTo "acts" }}
+            <a href="/contracts/{{ .Contract.ID }}/acts" class="btn">Отмена</a>
+        {{ else }}
+            <a href="/contracts/{{ .Contract.ID }}/stages" class="btn">Отмена</a>
+        {{ end }}
     </div>
 </form>
 
