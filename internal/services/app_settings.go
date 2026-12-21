@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -211,14 +212,16 @@ func (s *ServerSettingsService) CheckAndCleanAudit(ctx context.Context) {
 		return
 	}
 
-	// Проверяем, не делали ли уже очистку в этом месяце
-	monthKey := now.Format("2006-01")
-	last, _ := s.repo.Get(ctx, "AUDIT_LAST_CLEAN_DATE")
-	if last == monthKey {
+	// Проверяем, не делали ли уже очистку в этом месяце.
+	// Дата последней очистки хранится в формате "2006-01-02 15:04",
+	// поэтому сравниваем по префиксу месяца "2006-01".
+	monthPrefix := now.Format("2006-01")
+	last := s.GetLastAuditCleanDate(ctx)
+	if strings.HasPrefix(last, monthPrefix) {
 		return
 	}
 
-	// Выполняем очистку
+	// Выполняем очистку (как и раньше — старше RetentionDays)
 	days := settings.RetentionDays
 	if days < 1 {
 		days = 30
@@ -232,8 +235,8 @@ func (s *ServerSettingsService) CheckAndCleanAudit(ctx context.Context) {
 		log.Printf("audit auto-clean: deleted %d records older than %d days", n, days)
 	}
 
-	// Запоминаем, что очистка выполнена в этом месяце
-	_ = s.repo.Set(ctx, "AUDIT_LAST_CLEAN_DATE", monthKey)
+	// Запоминаем дату очистки в едином формате
+	_ = s.repo.Set(ctx, "AUDIT_LAST_CLEAN_DATE", now.Format("2006-01-02 15:04"))
 }
 
 // GetLastAuditCleanDate — возвращает строку вида "2026-12" (последний месяц очистки) или "".
@@ -245,19 +248,14 @@ func (s *ServerSettingsService) GetLastAuditCleanDate(ctx context.Context) strin
 // ClearAuditNow — ручная очистка: удаляет записи старше RetentionDays.
 // Возвращает количество удалённых записей.
 func (s *ServerSettingsService) ClearAuditNow(ctx context.Context) (int64, error) {
-	settings := s.GetAuditSettings(ctx)
-	days := settings.RetentionDays
-	if days < 1 {
-		days = 30
-	}
 	if s.auditRepo == nil {
 		return 0, nil
 	}
-	n, err := s.auditRepo.DeleteOlderThan(ctx, days)
+	// Удаляем всё, кроме сегодняшних (days = 0)
+	n, err := s.auditRepo.DeleteOlderThanNotToday(ctx, 0)
 	if err != nil {
 		return 0, err
 	}
-	// Обновляем дату последней очистки
-	_ = s.repo.Set(ctx, "AUDIT_LAST_CLEAN_DATE", time.Now().Format("2006-01"))
+	_ = s.repo.Set(ctx, "AUDIT_LAST_CLEAN_DATE", time.Now().Format("2006-01-02 15:04"))
 	return n, nil
 }

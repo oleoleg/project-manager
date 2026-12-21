@@ -91,6 +91,21 @@ func (r *AuditRepo) DeleteOlderThan(ctx context.Context, days int) (int64, error
 	return tag.RowsAffected(), nil
 }
 
+// DeleteOlderThanNotToday удаляет записи старше указанного количества дней,
+// но не трогает записи за сегодняшний день.
+func (r *AuditRepo) DeleteOlderThanNotToday(ctx context.Context, days int) (int64, error) {
+	cutoff := time.Now().AddDate(0, 0, -days)
+	tag, err := r.pool.Exec(ctx, `
+		DELETE FROM audit_log
+		WHERE created_at < $1
+		  AND created_at < date_trunc('day', NOW())
+	`, cutoff)
+	if err != nil {
+		return 0, fmt.Errorf("delete old audit (not today): %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
 type AuditFilter struct {
 	UserID         *int64
 	Entity         string
