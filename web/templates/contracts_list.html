@@ -10,9 +10,9 @@
 
 <form method="get" action="/contracts" class="filter-form">
  
-    <input type="text" name="q" value="{{ .Search }}" placeholder="Поиск по ID, номеру, названию…">
+    <input type="text" name="q" value="{{ .Search }}" placeholder="Поиск по ID, номеру, названию…" style="width: 100px;">
 
-    <select name="counterparty" style="min-width: 250px;">
+    <select name="counterparty" style="min-width: 150px; max-width: 250px;">
         <option value="">— все контрагенты —</option>
         {{ range .Counterparties }}
             <option value="{{ .ID }}" {{ if eq .ID $.FilterCounterparty }}selected{{ end }}>
@@ -25,7 +25,7 @@
     <!-- Скрытое поле для отправки выбранного ответственного -->
     
     <!-- Фильтр по ответственному -->
-    <select name="responsible" style="min-width: 100px;">
+    <select name="responsible" style="min-width: 100px; max-width: 250px;">
         <option value="">— все ответственные —</option>
         {{ range .Users }}
             <option value="{{ .ID }}" {{ if eq (printf "%d" .ID) $.FilterResponsible }}selected{{ end }}>

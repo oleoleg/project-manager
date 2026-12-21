@@ -1,0 +1,90 @@
+{{ define "audit_list.html" }}
+{{ template "layout_header" . }}
+<div class="page-header">
+    <h2>Журнал аудита</h2>
+    <div class="actions">
+        <a href="/admin/audit/export?{{ .QueryString }}" class="btn btn-primary">⬇ Экспорт в Excel</a>
+    </div>
+</div>
+
+{{ if .Flash }}<div class="flash">{{ .Flash }}</div>{{ end }}
+{{ if .Error }}<div class="error">{{ .Error }}</div>{{ end }}
+
+<form method="get" action="/admin/audit" class="filter-form">
+    <input type="text" name="contract_id" value="{{ .FilterContractID }}" placeholder="ID договора" style="max-width: 80px;">
+    <input type="text" name="counterparty_id" value="{{ .FilterCounterpartyID }}" placeholder="ID контрагента" style="max-width: 80px;">
+   
+    <select name="user" style="min-width: 160px;">
+        <option value="">— все пользователи —</option>
+        {{ range .Users }}
+            <option value="{{ .ID }}" {{ if eq (printf "%d" .ID) $.FilterUser }}selected{{ end }}>{{ .FullName }}</option>
+        {{ end }}
+    </select>
+
+    <select name="entity" style="min-width: 160px;">
+        <option value="">— все сущности —</option>
+        {{ range .Entities }}
+            <option value="{{ . }}" {{ if eq . $.FilterEntity }}selected{{ end }}>{{ . }}</option>
+        {{ end }}
+    </select>
+ 
+    <select name="action" style="min-width: 140px;">
+        <option value="">— все действия —</option>
+        {{ range .Actions }}
+            <option value="{{ . }}" {{ if eq . $.FilterAction }}selected{{ end }}>{{ . }}</option>
+        {{ end }}
+    </select>
+
+    <input type="date" name="from" value="{{ .FilterFrom }}" title="С даты">
+    <input type="date" name="to" value="{{ .FilterTo }}" title="По дату">
+
+    <button type="submit" class="btn">Фильтр</button>
+    <a href="/admin/audit" class="btn btn-ghost-dark">Сбросить</a>
+</form>
+
+<p class="muted" style="margin-bottom: 10px;">Всего записей: {{ .Total }}</p>
+
+{{ if .Logs }}
+<table class="data-table compact-table" style="font-size: 13px;">
+    <thead>
+        <tr>
+            <th style="width: 120px;">Время</th>
+            <th style="width: 130px;">Пользователь</th>
+            <th>Действие</th>
+            <th>Детали</th>
+            <th style="width: 100px;">IP</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{ range .Logs }}
+        <tr>
+            <td>{{ .CreatedAt.Format "02.01.2006 15:04" }}</td>
+            <td>{{ .UserName }}</td>
+            <td>
+                {{ auditActionText .Action .Entity .EntityID }}
+            </td>
+            <td style="font-size: 12px; color: var(--text-mid);">
+                {{ auditDetails .Details }}
+            </td>
+            <td style="font-size: 11px; color: var(--text-soft);">{{ .IP }}</td>
+        </tr>
+    {{ end }}
+    </tbody>
+</table>
+
+<div style="margin-top: 16px; display: flex; gap: 8px; align-items: center;">
+    {{ if gt .Page 1 }}
+        <a href="?page={{ sub .Page 1 }}&user={{ .FilterUser }}&entity={{ .FilterEntity }}&action={{ .FilterAction }}&from={{ .FilterFrom }}&to={{ .FilterTo }}" class="btn btn-sm">← Назад</a>
+    {{ end }}
+    <span class="muted">Страница {{ .Page }} из {{ .TotalPages }}</span>
+    {{ if lt .Page .TotalPages }}
+        <a href="?page={{ add .Page 1 }}&user={{ .FilterUser }}&entity={{ .FilterEntity }}&action={{ .FilterAction }}&from={{ .FilterFrom }}&to={{ .FilterTo }}" class="btn btn-sm">Вперёд →</a>
+    {{ end }}
+</div>
+{{ else }}
+<p class="empty">Записей аудита не найдено.</p>
+{{ end }}
+
+<script src="/static/audit_filter.js"></script>
+{{ template "layout_footer" . }}
+{{ end }}

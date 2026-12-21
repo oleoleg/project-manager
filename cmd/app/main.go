@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	_ "embed"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"html/template"
@@ -14,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -241,103 +239,8 @@ func startHTTPServer(stopCh <-chan struct{}) {
 		"safeHTML": func(s string) template.HTML {
 			return template.HTML(s)
 		},
-		"auditDetails": func(details string) string {
-			if details == "" {
-				return "—"
-			}
-			var m map[string]any
-			if err := json.Unmarshal([]byte(details), &m); err != nil {
-				return details
-			}
-
-			if len(m) == 0 {
-				return "—"
-			}
-
-			// Сортируем ключи для стабильности
-			keys := make([]string, 0, len(m))
-			for k := range m {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-
-			var parts []string
-			for _, k := range keys {
-				parts = append(parts, fmt.Sprintf("%s: %v", k, m[k]))
-			}
-			return strings.Join(parts, "; ")
-		},
-		"auditActionText": func(action, entity, entityID string) string {
-			// Роды сущностей: мужской (m) / женский (f)
-			entityMap := map[string]struct {
-				Name string
-				Fem  bool
-			}{
-				"contract":        {"договор", false},
-				"stage":           {"этап", false},
-				"act":             {"акт", false},
-				"act_attachment":  {"приложение к акту", false},
-				"budget":          {"бюджет", false},
-				"budget_fact":     {"факт бюджета", false},
-				"user":            {"пользователь", false},
-				"counterparty":    {"контрагент", false},
-				"document":        {"документ", false},
-				"server_settings": {"настройка сервера", true},
-				"unknown":         {"запись", true},
-			}
-
-			e, ok := entityMap[entity]
-			if !ok {
-				e = struct {
-					Name string
-					Fem  bool
-				}{entity, false}
-			}
-
-			var verb string
-			switch action {
-			case "create":
-				if e.Fem {
-					verb = "Создана"
-				} else {
-					verb = "Создан"
-				}
-			case "update":
-				if e.Fem {
-					verb = "Изменена"
-				} else {
-					verb = "Изменён"
-				}
-			case "delete":
-				if e.Fem {
-					verb = "Удалена"
-				} else {
-					verb = "Удалён"
-				}
-			case "approve":
-				if e.Fem {
-					verb = "Утверждена"
-				} else {
-					verb = "Утверждён"
-				}
-			case "login":
-				verb = "Вход"
-			case "view":
-				verb = "Просмотр"
-			case "export":
-				verb = "Экспорт"
-			case "import":
-				verb = "Импорт"
-			default:
-				verb = action
-			}
-
-			res := verb + " " + e.Name
-			if entityID != "" {
-				res += " #" + entityID
-			}
-			return res
-		},
+		"auditActionText": services.AuditActionText,
+		"auditDetails":    services.AuditDetails,
 	})
 
 	// 1. Загружаем основные шаблоны
@@ -425,6 +328,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	docH := handlers.NewDocumentHandler(docSvc, contractSvc, counterpartySvc, auditSvc, tmpl)
 	serverSettingsH := handlers.NewServerSettingsHandler(serverSettingsSvc, auditSvc, baseDir, tmpl)
 	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, actSvc, userSvc, counterpartySvc, auditSvc, tmpl)
+	auditH := handlers.NewAuditHandler(auditSvc, userSvc, contractSvc, tmpl)
 
 	// =====================================================
 	// 8. Роутер
@@ -630,6 +534,8 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Post("/admin/server-settings/log/settings", serverSettingsH.SaveLogSettings)
 			r.Post("/admin/server-settings/audit/settings", serverSettingsH.SaveAuditSettings)
 			r.Post("/admin/server-settings/audit/clear", serverSettingsH.ClearAudit)
+			r.Get("/admin/audit", auditH.Index)
+			r.Get("/admin/audit/export", auditH.ExportExcel)
 		})
 	})
 

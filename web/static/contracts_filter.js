@@ -101,5 +101,12 @@ document.addEventListener("DOMContentLoaded", function() {
                 filterForm.submit();
             });
         });
+            // Автоотправка при вводе в текстовые поля (по blur)
+        filterForm.querySelectorAll('input[type="text"]').forEach(input => {
+            input.addEventListener('blur', () => {
+                filterForm.submit();
+            });
+        });
     }
 });
+

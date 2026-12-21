@@ -90,3 +90,116 @@ func (r *AuditRepo) DeleteOlderThan(ctx context.Context, days int) (int64, error
 	}
 	return tag.RowsAffected(), nil
 }
+
+type AuditFilter struct {
+	UserID         *int64
+	Entity         string
+	Action         string
+	DateFrom       *time.Time
+	DateTo         *time.Time
+	ContractID     string // поиск по ID договора
+	CounterpartyID string // поиск по ID контрагента
+	Limit          int
+	Offset         int
+}
+
+func (r *AuditRepo) ListFiltered(ctx context.Context, f AuditFilter) ([]models.AuditLog, int, error) {
+	where := "WHERE 1=1"
+	args := []any{}
+	i := 1
+
+	if f.UserID != nil {
+		where += fmt.Sprintf(" AND a.user_id = $%d", i)
+		args = append(args, *f.UserID)
+		i++
+	}
+	if f.Entity != "" {
+		where += fmt.Sprintf(" AND a.entity = $%d", i)
+		args = append(args, f.Entity)
+		i++
+	}
+	if f.Action != "" {
+		where += fmt.Sprintf(" AND a.action = $%d", i)
+		args = append(args, f.Action)
+		i++
+	}
+	if f.ContractID != "" {
+		where += fmt.Sprintf(` AND (
+			a.entity_id = $%d
+			OR a.details->>'contract_id' = $%d
+		)`, i, i)
+		args = append(args, f.ContractID)
+		i++
+	}
+	if f.CounterpartyID != "" {
+		where += fmt.Sprintf(` AND (
+			a.entity_id = $%d
+			OR a.details->>'counterparty_id' = $%d
+			OR EXISTS (
+				SELECT 1 FROM contracts c
+				WHERE c.id = COALESCE(
+					a.details->>'contract_id',
+					CASE WHEN a.entity = 'contract' THEN a.entity_id ELSE NULL END
+				)
+				AND c.counterparty_id = $%d
+			)
+		)`, i, i, i)
+		args = append(args, f.CounterpartyID)
+		i++
+	}
+	if f.DateFrom != nil {
+		where += fmt.Sprintf(" AND a.created_at >= $%d", i)
+		args = append(args, *f.DateFrom)
+		i++
+	}
+	if f.DateTo != nil {
+		where += fmt.Sprintf(" AND a.created_at <= $%d", i)
+		args = append(args, *f.DateTo)
+		i++
+	}
+
+	// Общее количество
+	var total int
+	countQ := "SELECT COUNT(*) FROM audit_log a " + where
+	if err := r.pool.QueryRow(ctx, countQ, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count audit: %w", err)
+	}
+
+	// Данные
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	offset := f.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	query := fmt.Sprintf(`
+		SELECT a.id, a.user_id, COALESCE(u.full_name, '—'),
+		       a.action, a.entity, COALESCE(a.entity_id, ''),
+		       COALESCE(a.details::text, ''), COALESCE(a.ip, ''), a.created_at
+		FROM audit_log a
+		LEFT JOIN users u ON u.id = a.user_id
+		%s
+		ORDER BY a.created_at DESC
+		LIMIT $%d OFFSET $%d
+	`, where, i, i+1)
+	args = append(args, limit, offset)
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list audit filtered: %w", err)
+	}
+	defer rows.Close()
+
+	var res []models.AuditLog
+	for rows.Next() {
+		var a models.AuditLog
+		if err := rows.Scan(&a.ID, &a.UserID, &a.UserName, &a.Action, &a.Entity, &a.EntityID, &a.Details, &a.IP, &a.CreatedAt); err != nil {
+			return nil, 0, err
+		}
+		res = append(res, a)
+	}
+	return res, total, rows.Err()
+}

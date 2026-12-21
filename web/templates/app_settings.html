@@ -112,6 +112,9 @@
     <p style="margin-bottom: 12px; font-size: 14px;">
       Последняя очистка: <strong>{{ if .AuditLastClean }}{{ .AuditLastClean }}{{ else }}ещё не выполнялась{{ end }}</strong>
     </p>
+    <div style="margin-bottom: 12px;">
+      <a href="/admin/audit" class="btn btn-primary">Открыть журнал аудита</a>
+    </div>
 
     <form method="post" action="/admin/server-settings/audit/settings" class="form">
       <div style="display: flex; align-items: center; gap: 24px; margin-bottom: 16px;">
