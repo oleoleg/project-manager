@@ -112,8 +112,12 @@
     <p style="margin-bottom: 12px; font-size: 14px;">
       Последняя очистка: <strong>{{ if .AuditLastClean }}{{ .AuditLastClean }}{{ else }}ещё не выполнялась{{ end }}</strong>
     </p>
-    <div style="margin-bottom: 12px;">
+    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
       <a href="/admin/audit" class="btn btn-primary">Открыть журнал аудита</a>
+
+      <form method="post" action="/admin/server-settings/audit/clear" style="margin-left: auto;" onsubmit="return confirm('Очистить журнал аудита? Будут удалены записи старше 1 дня.');">
+        <button type="submit" class="btn btn-danger">Очистить сейчас</button>
+      </form>
     </div>
 
     <form method="post" action="/admin/server-settings/audit/settings" class="form">
@@ -134,12 +138,6 @@
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">Сохранить</button>
       </div>
-    </form>
-
-    <hr style="margin: 20px 0; border: none; border-top: 1px solid var(--border-soft);">
-
-    <form method="post" action="/admin/server-settings/audit/clear" style="margin-top: 15px;" onsubmit="return confirm('Очистить журнал аудита? Будут удалены записи старше указанного срока.');">
-      <button type="submit" class="btn btn-danger">Очистить сейчас</button>
     </form>
   </div>
 </div>

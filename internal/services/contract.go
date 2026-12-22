@@ -620,3 +620,7 @@ func (s *ContractService) GetRPWorkload(ctx context.Context) ([]db.RPWorkload, e
 func (s *ContractService) GetBudgetStatusByResponsible(ctx context.Context, userID int64) ([]db.BudgetStatusRow, error) {
 	return s.repo.GetBudgetStatusByResponsible(ctx, userID)
 }
+
+func (s *ContractService) ListForAPI(ctx context.Context, f db.ContractFilter, updatedSince *time.Time, limit, offset int) ([]models.Contract, int, error) {
+	return s.repo.ListForAPI(ctx, f, updatedSince, limit, offset)
+}

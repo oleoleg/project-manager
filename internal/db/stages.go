@@ -606,3 +606,73 @@ func (r *StageRepo) GetCostsByOperation(ctx context.Context, year int) ([]Operat
 	}
 	return res, rows.Err()
 }
+
+// StageAPIFilter — фильтры для API-выдачи этапов (контракт v1.0).
+type StageAPIFilter struct {
+	ContractID  string  // фильтр по договору (опционально)
+	StatusCodes []int16 // фильтр по кодам статусов (опционально)
+}
+
+// stageColumnsAPI — колонки этапа для отдачи во внешний API.
+// Коммерческие поля (cost, closed_by_acts, closed_by_acts_manual) НЕ отдаются.
+const stageColumnsAPI = `
+	guid, contract_id, row_order, stage_number, name,
+	start_date_plan, close_date_plan, responsible_person, status_code, work_kind,
+	updated_at
+`
+
+func (r *StageRepo) ListForAPI(ctx context.Context, f StageAPIFilter, updatedSince *time.Time, limit, offset int) ([]models.Stage, int, error) {
+	where := "WHERE 1=1"
+	args := []any{}
+	i := 1
+
+	if f.ContractID != "" {
+		where += fmt.Sprintf(` AND contract_id = $%d`, i)
+		args = append(args, f.ContractID)
+		i++
+	}
+	if len(f.StatusCodes) > 0 {
+		where += fmt.Sprintf(` AND status_code = ANY($%d)`, i)
+		args = append(args, f.StatusCodes)
+		i++
+	}
+	if updatedSince != nil {
+		where += fmt.Sprintf(` AND updated_at > $%d`, i)
+		args = append(args, *updatedSince)
+		i++
+	}
+
+	var total int
+	if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM stages "+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count stages: %w", err)
+	}
+
+	query := fmt.Sprintf(`
+		SELECT `+stageColumnsAPI+`
+		FROM stages
+		%s
+		ORDER BY contract_id, row_order, stage_number
+		LIMIT $%d OFFSET $%d
+	`, where, i, i+1)
+	args = append(args, limit, offset)
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list stages for api: %w", err)
+	}
+	defer rows.Close()
+
+	var res []models.Stage
+	for rows.Next() {
+		var s models.Stage
+		if err := rows.Scan(
+			&s.GUID, &s.ContractID, &s.RowOrder, &s.StageNumber, &s.Name,
+			&s.StartDatePlan, &s.CloseDatePlan, &s.ResponsiblePerson, &s.StatusCode, &s.WorkKind,
+			&s.UpdatedAt,
+		); err != nil {
+			return nil, 0, err
+		}
+		res = append(res, s)
+	}
+	return res, total, rows.Err()
+}

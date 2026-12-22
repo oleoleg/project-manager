@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -92,3 +93,7 @@ func isUniqueViolation(err error) bool {
 }
 
 var _ = fmt.Sprintf // на будущее
+
+func (s *CounterpartyService) ListForAPI(ctx context.Context, updatedSince *time.Time, limit, offset int) ([]models.Counterparty, int, error) {
+	return s.repo.ListForAPI(ctx, updatedSince, limit, offset)
+}

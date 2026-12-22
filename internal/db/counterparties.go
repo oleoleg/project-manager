@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -133,4 +134,50 @@ func (r *CounterpartyRepo) Delete(ctx context.Context, id string) error {
 		return ErrCounterpartyNotFound
 	}
 	return nil
+}
+
+func (r *CounterpartyRepo) ListForAPI(ctx context.Context, updatedSince *time.Time, limit, offset int) ([]models.Counterparty, int, error) {
+	where := "WHERE 1=1"
+	args := []any{}
+	i := 1
+
+	if updatedSince != nil {
+		where += fmt.Sprintf(" AND updated_at > $%d", i)
+		args = append(args, *updatedSince)
+		i++
+	}
+
+	var total int
+	if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM counterparties "+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count counterparties: %w", err)
+	}
+
+	query := fmt.Sprintf(`
+		SELECT id, name, partner, short_name, address_actual, address_legal,
+		       url_workplace, url_servicework, url_salesprep, created_at, updated_at
+		FROM counterparties
+		%s
+		ORDER BY id
+		LIMIT $%d OFFSET $%d
+	`, where, i, i+1)
+	args = append(args, limit, offset)
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list counterparties for api: %w", err)
+	}
+	defer rows.Close()
+
+	var res []models.Counterparty
+	for rows.Next() {
+		var c models.Counterparty
+		if err := rows.Scan(
+			&c.ID, &c.Name, &c.Partner, &c.ShortName, &c.AddressActual, &c.AddressLegal,
+			&c.URLWorkplace, &c.URLServicework, &c.URLSalesprep, &c.CreatedAt, &c.UpdatedAt,
+		); err != nil {
+			return nil, 0, err
+		}
+		res = append(res, c)
+	}
+	return res, total, rows.Err()
 }

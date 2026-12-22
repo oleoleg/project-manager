@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/oleoleg/project-manager/internal/db"
 	"github.com/oleoleg/project-manager/internal/models"
@@ -119,4 +120,8 @@ func (s *StageService) GetProfitByWorkKind(ctx context.Context, year int) ([]db.
 
 func (s *StageService) GetCostsByOperation(ctx context.Context, year int) ([]db.OperationCost, error) {
 	return s.repo.GetCostsByOperation(ctx, year)
+}
+
+func (s *StageService) ListForAPI(ctx context.Context, f db.StageAPIFilter, updatedSince *time.Time, limit, offset int) ([]models.Stage, int, error) {
+	return s.repo.ListForAPI(ctx, f, updatedSince, limit, offset)
 }

@@ -591,3 +591,71 @@ func (r *ContractRepo) GetBudgetStatusByResponsible(ctx context.Context, userID 
 	}
 	return res, rows.Err()
 }
+
+func (r *ContractRepo) ListForAPI(ctx context.Context, f ContractFilter, updatedSince *time.Time, limit, offset int) ([]models.Contract, int, error) {
+	where := "WHERE 1=1"
+	args := []any{}
+	i := 1
+
+	if f.Search != "" {
+		pattern := "%" + f.Search + "%"
+		where += fmt.Sprintf(` AND (id ILIKE $%d OR contract_number ILIKE $%d OR work_name ILIKE $%d OR short_name ILIKE $%d)`, i, i, i, i)
+		args = append(args, pattern)
+		i++
+	}
+	if f.CounterpartyID != "" {
+		where += fmt.Sprintf(` AND counterparty_id = $%d`, i)
+		args = append(args, f.CounterpartyID)
+		i++
+	}
+	if len(f.StatusCodes) > 0 {
+		where += fmt.Sprintf(` AND status_code = ANY($%d)`, i)
+		args = append(args, f.StatusCodes)
+		i++
+	}
+	if len(f.TypeCodes) > 0 {
+		where += fmt.Sprintf(` AND contract_type = ANY($%d)`, i)
+		args = append(args, f.TypeCodes)
+		i++
+	}
+	if f.ResponsibleUserID != nil {
+		where += fmt.Sprintf(` AND responsible_user_id = $%d`, i)
+		args = append(args, *f.ResponsibleUserID)
+		i++
+	}
+	if updatedSince != nil {
+		where += fmt.Sprintf(` AND updated_at > $%d`, i)
+		args = append(args, *updatedSince)
+		i++
+	}
+
+	var total int
+	if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM contracts "+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count contracts: %w", err)
+	}
+
+	query := fmt.Sprintf(`
+		SELECT `+contractColumns+`
+		FROM contracts
+		%s
+		ORDER BY id
+		LIMIT $%d OFFSET $%d
+	`, where, i, i+1)
+	args = append(args, limit, offset)
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list contracts for api: %w", err)
+	}
+	defer rows.Close()
+
+	var res []models.Contract
+	for rows.Next() {
+		var c models.Contract
+		if err := scanContract(rows, &c); err != nil {
+			return nil, 0, err
+		}
+		res = append(res, c)
+	}
+	return res, total, rows.Err()
+}

@@ -298,6 +298,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	docxTemplatesDir := filepath.Join(baseDir, "templates_docx")
 	docSvc := services.NewDocumentService(docRepo, contractRepo, counterpartyRepo, docxTemplatesDir)
 	auditSvc := services.NewAuditService(auditRepo)
+	apiAuthSvc := services.NewAPIAuthService(userRepo)
 
 	go func() {
 		ticker := time.NewTicker(time.Hour)
@@ -329,6 +330,10 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	serverSettingsH := handlers.NewServerSettingsHandler(serverSettingsSvc, auditSvc, baseDir, tmpl)
 	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, actSvc, userSvc, counterpartySvc, auditSvc, tmpl)
 	auditH := handlers.NewAuditHandler(auditSvc, userSvc, contractSvc, tmpl)
+	apiAuthH := handlers.NewAPIAuthHandler(apiAuthSvc)
+	counterpartyAPIH := handlers.NewCounterpartyAPIHandler(counterpartySvc)
+	stageAPIH := handlers.NewStageAPIHandler(stageSvc)
+	contractAPIH := handlers.NewContractAPIHandler(contractSvc)
 
 	// =====================================================
 	// 8. Роутер
@@ -358,6 +363,19 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	ownerCheck := func(ctx context.Context, contractID string) (int64, bool) {
 		return contractSvc.GetResponsibleUserID(ctx, contractID)
 	}
+
+	// API
+	r.Route("/api", func(r chi.Router) {
+		r.Post("/auth/token", apiAuthH.Token)
+
+		r.Group(func(r chi.Router) {
+			r.Use(mw.RequireAPIToken(apiAuthSvc))
+
+			r.Get("/counterparties", counterpartyAPIH.APIList)
+			r.Get("/contracts", contractAPIH.APIList)
+			r.Get("/stages", stageAPIH.APIList)
+		})
+	})
 
 	r.Group(func(r chi.Router) {
 		r.Use(mw.RequireAuth)
