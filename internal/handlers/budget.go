@@ -1812,13 +1812,37 @@ func (h *BudgetHandler) ExportBudgetExcel(w http.ResponseWriter, r *http.Request
 	// 1. Получаем контракт и настройки
 	contract, err := h.contractSvc.GetByID(r.Context(), contractID)
 	if err != nil || contract == nil {
+		log.Printf("export budget: contract %s not found: %v", contractID, err)
 		http.Error(w, "Договор не найден", http.StatusNotFound)
 		return
 	}
-	settings, _, _ := h.svc.GetSettings(r.Context(), contractID)
+	settings, _, err := h.svc.GetSettings(r.Context(), contractID)
+	if err != nil {
+		log.Printf("export budget: get settings %s: %v", contractID, err)
+		http.Error(w, "Ошибка загрузки настроек бюджета", http.StatusInternalServerError)
+		return
+	}
+	var endDate *time.Time
+	if settings.ProjectEndDate != nil {
+		endDate = settings.ProjectEndDate
+	} else {
+		stages, _ := h.stageSvc.List(r.Context(), contractID)
+		for _, st := range stages {
+			if st.CloseDatePlan != nil && (endDate == nil || st.CloseDatePlan.After(*endDate)) {
+				endDate = st.CloseDatePlan
+			}
+		}
+	}
 
 	// 2. Получаем План
-	_, planLines, _ := h.svc.GetLatestPlan(r.Context(), contractID)
+	_, planLines, err := h.svc.GetLatestPlan(r.Context(), contractID)
+	if err != nil {
+		log.Printf("export budget: get latest plan %s: %v", contractID, err)
+		http.Error(w, "Ошибка загрузки плана", http.StatusInternalServerError)
+		return
+	}
+	log.Printf("export budget: contract %s, plan lines=%d", contractID, len(planLines))
+
 	var exportPlanRows []services.ExcelExportRow
 	for _, l := range planLines {
 		exportPlanRows = append(exportPlanRows, services.ExcelExportRow{
@@ -1867,7 +1891,7 @@ func (h *BudgetHandler) ExportBudgetExcel(w http.ResponseWriter, r *http.Request
 		ContractDate:       contractDate,
 		WorkName:           contract.WorkName,
 		StartDate:          settings.ProjectStartDate,
-		EndDate:            *settings.ProjectEndDate,
+		EndDate:            endDate,
 		DelayDays:          settings.PaymentDelayDays,
 		OverheadRate:       settings.OverheadRate,
 		EquipPrepayPercent: settings.EquipPaymentPercent,
@@ -1876,10 +1900,12 @@ func (h *BudgetHandler) ExportBudgetExcel(w http.ResponseWriter, r *http.Request
 
 	// 5. Генерируем единый файл
 	templatePath := filepath.Join("templates_xlsx", "template_finplan.xlsx")
+	log.Printf("export budget: generating excel, plan rows=%d, fact rows=%d",
+		len(exportPlanRows), len(exportFactRows))
 	f, err := services.GenerateFullExcel(templatePath, meta, exportPlanRows, exportFactRows)
 	if err != nil {
-		log.Printf("excel export: %v", err)
-		http.Error(w, "Ошибка генерации Excel", http.StatusInternalServerError)
+		log.Printf("export budget: generate excel %s: %v", contractID, err)
+		http.Error(w, "Ошибка генерации Excel: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer f.Close()

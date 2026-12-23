@@ -103,14 +103,6 @@ func (s *ContractService) ListActiveUsers(ctx context.Context) ([]models.User, e
 	return s.repo.ListActiveUsers(ctx)
 }
 
-func (s *ContractService) ListAssignees(ctx context.Context, contractID string) ([]models.User, error) {
-	return s.repo.ListAssignees(ctx, contractID)
-}
-
-func (s *ContractService) SetAssignees(ctx context.Context, contractID string, userIDs []int64) error {
-	return s.repo.SetAssignees(ctx, contractID, userIDs)
-}
-
 func (s *ContractService) GetResponsible(ctx context.Context, userID int64) (*models.User, error) {
 	return s.repo.GetResponsible(ctx, userID)
 }
@@ -599,10 +591,6 @@ func parseStatusCode(s string) int16 {
 		}
 	}
 	return 0 // По умолчанию
-}
-
-func (s *ContractService) ImportStagesWithTx(ctx context.Context, contractID string, stages []db.ImportStageData) error {
-	return s.repo.ImportFromExcel(ctx, contractID, stages)
 }
 
 func (s *ContractService) UpdateFromImport(ctx context.Context, contract *models.Contract, stages []db.ImportStageData) error {

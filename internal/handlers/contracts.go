@@ -165,7 +165,6 @@ func (h *ContractHandler) Show(w http.ResponseWriter, r *http.Request) {
 
 	totals, _ := h.stageSvc.Totals(r.Context(), c.ID)
 	stageStatuses := models.GetStageStatuses()
-	assignees, _ := h.svc.ListAssignees(r.Context(), c.ID)
 	costTotals, _ := h.stageSvc.StageCostTotals(r.Context(), c.ID)
 	planExpenses, isPlanApproved, _ := h.budgetSvc.GetActivePlanTotals(r.Context(), c.ID)
 	// Получаем сумму факта (общую и подтвержденную)
@@ -194,7 +193,6 @@ func (h *ContractHandler) Show(w http.ResponseWriter, r *http.Request) {
 	if c.ResponsibleUserID != nil {
 		responsible, _ = h.svc.GetResponsible(r.Context(), *c.ResponsibleUserID)
 	}
-	data["Assignees"] = assignees
 	data["Responsible"] = responsible
 
 	// Параметры отображения
@@ -295,6 +293,8 @@ func (h *ContractHandler) Show(w http.ResponseWriter, r *http.Request) {
 	}
 	data["VatSingle"] = vatSingle
 	data["VatMixed"] = vatMixed
+
+	data["Flash"] = r.URL.Query().Get("flash")
 
 	RenderTemplate(w, h.tmpl, "contract_show.html", data)
 }
@@ -418,6 +418,7 @@ func (h *ContractHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/contracts?flash="+url.QueryEscape("Договор удалён"), http.StatusSeeOther)
 }
 
+// ---------- OpenFolder ----------
 // OpenFolder отдаёт страницу, которая открывает папку проекта
 // через проводник Windows. Работает по URL-протоколу pm://,
 // зарегистрированному установщиком.
@@ -447,141 +448,7 @@ func (h *ContractHandler) OpenFolder(w http.ResponseWriter, r *http.Request) {
 </body></html>`, target)
 }
 
-// ---------- helpers ----------
-
-func (h *ContractHandler) renderFormWithError(w http.ResponseWriter, r *http.Request, c *models.Contract, isNew bool, errMsg string) {
-	cp, _ := h.cpSvc.List(r.Context(), "")
-	users, _ := h.svc.ListActiveUsers(r.Context())
-
-	data := BaseData(r, "Договор")
-	data["Contract"] = c
-	data["ContractStatuses"] = models.GetContractStatuses()
-	data["Types"] = models.GetContractTypes()
-	data["Counterparties"] = cp
-	data["ProcurementStatuses"] = models.GetProcurementCardStatuses()
-	data["TrackingStatuses"] = models.GetTrackingStatuses()
-	data["IsNew"] = isNew
-	data["Error"] = errMsg
-	data["ActiveUsers"] = users
-	if errMsg != "" {
-		w.WriteHeader(http.StatusBadRequest)
-	}
-	RenderTemplate(w, h.tmpl, "contract_form.html", data)
-}
-
-func parseContractForm(r *http.Request) *models.Contract {
-	_ = r.ParseForm()
-	statusCode := int16(0)
-	if v, err := strconv.Atoi(r.FormValue("status_code")); err == nil {
-		statusCode = int16(v)
-	}
-
-	var responsibleID *int64
-	if v := r.FormValue("responsible_user_id"); v != "" {
-		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
-			responsibleID = &n
-		}
-	}
-
-	return &models.Contract{
-		ID:                    strings.TrimSpace(r.FormValue("id")),
-		ContractNumber:        strings.TrimSpace(r.FormValue("contract_number")),
-		ContractDate:          services.ParseDate(r.FormValue("contract_date")),
-		WorkName:              strings.TrimSpace(r.FormValue("work_name")),
-		ResponsiblePerson:     strings.TrimSpace(r.FormValue("responsible_person")),
-		ResponsibleUserID:     responsibleID,
-		StatusCode:            statusCode,
-		CounterpartyID:        strings.TrimSpace(r.FormValue("counterparty_id")),
-		Workshop:              strings.TrimSpace(r.FormValue("workshop")),
-		ProjectURL:            normalizeServerPath(r.FormValue("project_url")),
-		ProcurementCardStatus: nullIfEmpty(r.FormValue("procurement_card_status")),
-		ExtraDetails:          strings.TrimSpace(r.FormValue("extra_details")),
-		FinplanStatus:         nullIfEmpty(r.FormValue("finplan_status")),
-		PlanScheduleStatus:    nullIfEmpty(r.FormValue("plan_schedule_status")),
-		ShortName:             strings.TrimSpace(r.FormValue("short_name")),
-		ContractType:          strings.TrimSpace(r.FormValue("contract_type")),
-	}
-}
-
-func humanizeContractError(err error) string {
-	switch {
-	case errors.Is(err, services.ErrContractIDFormat):
-		return "ID должен начинаться с 4 цифр номера проекта. Примеры: 6666, 6666-P, 6666-P2. Буквы — латинские: W (монтаж), S (поставка), D (проектирование)"
-	case errors.Is(err, services.ErrContractIDRange):
-		return "ID договора должен начинаться с 4 цифр в диапазоне от 2000 до 9999"
-	case errors.Is(err, services.ErrContractCounterparty):
-		return "Выберите контрагента"
-	case errors.Is(err, services.ErrContractType):
-		return "Выберите тип договора"
-	case errors.Is(err, services.ErrContractExists):
-		return "Договор с таким ID уже существует"
-	case errors.Is(err, services.ErrContractProjectURLRequired):
-		return "Укажите путь к корню проекта"
-	}
-
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-		return "Одно из полей-справочников содержит недопустимое значение: " + pgErr.ConstraintName
-	}
-	return "Не удалось сохранить: " + err.Error()
-}
-
-func findStatusName(list []models.ContractStatusRef, code int16) string {
-	for _, s := range list {
-		if s.Code == code {
-			return s.Name
-		}
-	}
-	return ""
-}
-
-// nullIfEmpty возвращает указатель на строку, либо nil, если строка пустая.
-// Нужно для полей, у которых FK: пустая строка ≠ NULL, и БД её отвергает.
-func nullIfEmpty(s string) *string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return nil
-	}
-	return &s
-}
-
-func findTypeName(list []models.ContractTypeRef, code string) string {
-	for _, t := range list {
-		if t.Code == code {
-			return t.Name
-		}
-	}
-	return ""
-}
-
-// normalizeServerPath приводит путь к рабочему виду:
-//   - убирает пробелы по краям
-//   - убирает обрамляющие кавычки "..." (частая ошибка при копировании пути)
-//   - заменяет прямые слэши на обратные (чтобы работал explorer)
-//   - убирает trailing-слэш, кроме случаев, когда это корень диска (C:\) или UNC (\\server\share\)
-func normalizeServerPath(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
-		s = s[1 : len(s)-1]
-	}
-	s = strings.ReplaceAll(s, "/", `\`)
-
-	// trailing-слэш оставляем только если это:
-	//   - корень диска: C:\
-	//   - UNC-корень:   \\server\share\
-	if strings.HasSuffix(s, `\`) {
-		trimmed := strings.TrimRight(s, `\`)
-		// C:\  или  \\server\share\  — оставляем
-		if len(trimmed) == 2 && trimmed[1] == ':' {
-			return trimmed + `\`
-		}
-		if strings.HasPrefix(trimmed, `\\`) && strings.Count(trimmed, `\`) == 3 {
-			return trimmed + `\`
-		}
-		s = trimmed
-	}
-	return s
-}
+// ---------- ExportExcel ----------
 
 func (h *ContractHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
@@ -771,13 +638,7 @@ func (h *ContractHandler) ExportExcel(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Вспомогательная функция для безопасного разыменования строк
-func derefOrEmpty(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
-}
+// ---------- ImportExcel ----------
 
 func (h *ContractHandler) ImportExcel(w http.ResponseWriter, r *http.Request) {
 	contractID := chi.URLParam(r, "id")
@@ -863,4 +724,148 @@ func (h *ContractHandler) ImportExcel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/contracts/"+contract.ID+"?flash="+url.QueryEscape("Импорт успешно завершен"), http.StatusSeeOther)
+}
+
+// ---------- helpers ----------
+
+func (h *ContractHandler) renderFormWithError(w http.ResponseWriter, r *http.Request, c *models.Contract, isNew bool, errMsg string) {
+	cp, _ := h.cpSvc.List(r.Context(), "")
+	users, _ := h.svc.ListActiveUsers(r.Context())
+
+	data := BaseData(r, "Договор")
+	data["Contract"] = c
+	data["ContractStatuses"] = models.GetContractStatuses()
+	data["Types"] = models.GetContractTypes()
+	data["Counterparties"] = cp
+	data["ProcurementStatuses"] = models.GetProcurementCardStatuses()
+	data["TrackingStatuses"] = models.GetTrackingStatuses()
+	data["IsNew"] = isNew
+	data["Error"] = errMsg
+	data["ActiveUsers"] = users
+	if errMsg != "" {
+		w.WriteHeader(http.StatusBadRequest)
+	}
+	RenderTemplate(w, h.tmpl, "contract_form.html", data)
+}
+
+func parseContractForm(r *http.Request) *models.Contract {
+	_ = r.ParseForm()
+	statusCode := int16(0)
+	if v, err := strconv.Atoi(r.FormValue("status_code")); err == nil {
+		statusCode = int16(v)
+	}
+
+	var responsibleID *int64
+	if v := r.FormValue("responsible_user_id"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			responsibleID = &n
+		}
+	}
+
+	return &models.Contract{
+		ID:                    strings.TrimSpace(r.FormValue("id")),
+		ContractNumber:        strings.TrimSpace(r.FormValue("contract_number")),
+		ContractDate:          services.ParseDate(r.FormValue("contract_date")),
+		WorkName:              strings.TrimSpace(r.FormValue("work_name")),
+		ResponsiblePerson:     strings.TrimSpace(r.FormValue("responsible_person")),
+		ResponsibleUserID:     responsibleID,
+		StatusCode:            statusCode,
+		CounterpartyID:        strings.TrimSpace(r.FormValue("counterparty_id")),
+		Workshop:              strings.TrimSpace(r.FormValue("workshop")),
+		ProjectURL:            normalizeServerPath(r.FormValue("project_url")),
+		ProcurementCardStatus: nullIfEmpty(r.FormValue("procurement_card_status")),
+		ExtraDetails:          strings.TrimSpace(r.FormValue("extra_details")),
+		FinplanStatus:         nullIfEmpty(r.FormValue("finplan_status")),
+		PlanScheduleStatus:    nullIfEmpty(r.FormValue("plan_schedule_status")),
+		ShortName:             strings.TrimSpace(r.FormValue("short_name")),
+		ContractType:          strings.TrimSpace(r.FormValue("contract_type")),
+	}
+}
+
+func humanizeContractError(err error) string {
+	switch {
+	case errors.Is(err, services.ErrContractIDFormat):
+		return "ID должен начинаться с 4 цифр номера проекта. Примеры: 6666, 6666-P, 6666-P2. Буквы — латинские: W (монтаж), S (поставка), D (проектирование)"
+	case errors.Is(err, services.ErrContractIDRange):
+		return "ID договора должен начинаться с 4 цифр в диапазоне от 2000 до 9999"
+	case errors.Is(err, services.ErrContractCounterparty):
+		return "Выберите контрагента"
+	case errors.Is(err, services.ErrContractType):
+		return "Выберите тип договора"
+	case errors.Is(err, services.ErrContractExists):
+		return "Договор с таким ID уже существует"
+	case errors.Is(err, services.ErrContractProjectURLRequired):
+		return "Укажите путь к корню проекта"
+	}
+
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		return "Одно из полей-справочников содержит недопустимое значение: " + pgErr.ConstraintName
+	}
+	return "Не удалось сохранить: " + err.Error()
+}
+
+func findStatusName(list []models.ContractStatusRef, code int16) string {
+	for _, s := range list {
+		if s.Code == code {
+			return s.Name
+		}
+	}
+	return ""
+}
+
+// nullIfEmpty возвращает указатель на строку, либо nil, если строка пустая.
+// Нужно для полей, у которых FK: пустая строка ≠ NULL, и БД её отвергает.
+func nullIfEmpty(s string) *string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func findTypeName(list []models.ContractTypeRef, code string) string {
+	for _, t := range list {
+		if t.Code == code {
+			return t.Name
+		}
+	}
+	return ""
+}
+
+// normalizeServerPath приводит путь к рабочему виду:
+//   - убирает пробелы по краям
+//   - убирает обрамляющие кавычки "..." (частая ошибка при копировании пути)
+//   - заменяет прямые слэши на обратные (чтобы работал explorer)
+//   - убирает trailing-слэш, кроме случаев, когда это корень диска (C:\) или UNC (\\server\share\)
+func normalizeServerPath(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		s = s[1 : len(s)-1]
+	}
+	s = strings.ReplaceAll(s, "/", `\`)
+
+	// trailing-слэш оставляем только если это:
+	//   - корень диска: C:\
+	//   - UNC-корень:   \\server\share\
+	if strings.HasSuffix(s, `\`) {
+		trimmed := strings.TrimRight(s, `\`)
+		// C:\  или  \\server\share\  — оставляем
+		if len(trimmed) == 2 && trimmed[1] == ':' {
+			return trimmed + `\`
+		}
+		if strings.HasPrefix(trimmed, `\\`) && strings.Count(trimmed, `\`) == 3 {
+			return trimmed + `\`
+		}
+		s = trimmed
+	}
+	return s
+}
+
+// Вспомогательная функция для безопасного разыменования строк
+func derefOrEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

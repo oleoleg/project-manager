@@ -170,58 +170,6 @@ func (r *ContractRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// ListAssignees — пользователи, назначенные на договор (кроме главного ответственного).
-func (r *ContractRepo) ListAssignees(ctx context.Context, contractID string) ([]models.User, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT u.id, u.username, u.full_name, u.password_hash, u.role_code, u.is_active, u.theme, u.created_at, u.updated_at
-		FROM contract_assignees ca
-		JOIN users u ON u.id = ca.user_id
-		WHERE ca.contract_id = $1
-		ORDER BY u.full_name
-	`, contractID)
-	if err != nil {
-		return nil, fmt.Errorf("list assignees: %w", err)
-	}
-	defer rows.Close()
-
-	var res []models.User
-	for rows.Next() {
-		var u models.User
-		if err := rows.Scan(
-			&u.ID, &u.Username, &u.FullName, &u.PasswordHash,
-			&u.RoleCode, &u.IsActive, &u.Theme,
-			&u.CreatedAt, &u.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		res = append(res, u)
-	}
-	return res, rows.Err()
-}
-
-// SetAssignees — заменить список назначенных пользователей.
-func (r *ContractRepo) SetAssignees(ctx context.Context, contractID string, userIDs []int64) error {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	if _, err := tx.Exec(ctx, `DELETE FROM contract_assignees WHERE contract_id = $1`, contractID); err != nil {
-		return fmt.Errorf("clear assignees: %w", err)
-	}
-
-	for _, uid := range userIDs {
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO contract_assignees (contract_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-			contractID, uid,
-		); err != nil {
-			return fmt.Errorf("insert assignee: %w", err)
-		}
-	}
-	return tx.Commit(ctx)
-}
-
 // ListActiveUsers — для выпадающих списков в форме договора.
 func (r *ContractRepo) ListActiveUsers(ctx context.Context) ([]models.User, error) {
 	rows, err := r.pool.Query(ctx, `
@@ -335,57 +283,6 @@ type ImportStageData struct {
 	Subcontract    float64
 	Commission     float64
 	OtherExpenses  float64
-}
-
-func (r *ContractRepo) ImportFromExcel(ctx context.Context, contractID string, stages []ImportStageData) error {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	// 1. Удаляем старые этапы (CASCADE удалит stage_costs, если настроено)
-	_, err = tx.Exec(ctx, `DELETE FROM stages WHERE contract_id = $1`, contractID)
-	if err != nil {
-		return fmt.Errorf("delete old stages: %w", err)
-	}
-
-	// 2. Вставляем новые этапы и затраты
-	for _, s := range stages {
-		var stageGUID string
-		err = tx.QueryRow(ctx, `
-			INSERT INTO stages (
-				contract_id, row_order, stage_number, name, cost, closed_by_acts, 
-				vat_percent, advance_percent, start_conditions, end_conditions,
-				start_date_plan, close_date_plan, responsible_person, status_code, work_kind, note
-			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-			RETURNING guid
-		`,
-			contractID, s.RowOrder, s.StageNumber, s.StageName, s.Cost, s.ClosedByActs,
-			s.VATPercent, s.AdvancePercent, s.StartConditions, s.EndConditions,
-			s.StartDatePlan, s.CloseDatePlan, s.ResponsiblePerson, s.StatusCode, s.WorkKind, s.Note,
-		).Scan(&stageGUID)
-		if err != nil {
-			return fmt.Errorf("insert stage %s: %w", s.StageNumber, err)
-		}
-
-		// 3. Вставляем затраты
-		_, err = tx.Exec(ctx, `
-			INSERT INTO stage_costs (
-				stage_guid, work_kind, work_sale, fot_plan, labor_days, rate_per_day,
-				travel_expenses, equipment_sale, equipment_cost, subcontract, commission, other_expenses, calc_field
-			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-		`,
-			stageGUID, s.WorkKind, s.WorkSale, s.FOTPlan, s.LaborDays, s.RatePerDay,
-			s.TravelExpenses, s.EquipmentSale, s.EquipmentCost, s.Subcontract, s.Commission, s.OtherExpenses,
-			"", // CalcField (можно "fot_plan", если нужно)
-		)
-		if err != nil {
-			return fmt.Errorf("insert stage cost for %s: %w", s.StageNumber, err)
-		}
-	}
-
-	return tx.Commit(ctx)
 }
 
 func (r *ContractRepo) UpdateFromImport(ctx context.Context, c *models.Contract, stages []ImportStageData) error {

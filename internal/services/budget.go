@@ -877,7 +877,7 @@ type ExcelExportBudgetMeta struct {
 	ContractDate       string // или time.Time, если нужно форматировать
 	WorkName           string // Полное наименование договора
 	StartDate          time.Time
-	EndDate            time.Time
+	EndDate            *time.Time
 	DelayDays          int
 	OverheadRate       float64 // Накладные (например, 150 или 1.5, в зависимости от того, как хранится)
 	EquipPrepayPercent float64 // Предоплата за оборудование %
@@ -1223,13 +1223,18 @@ func fillHeaderBudget(f *excelize.File, sheetName string, meta ExcelExportBudget
 				continue
 			}
 
+			endDateStr := ""
+			if meta.EndDate != nil {
+				endDateStr = meta.EndDate.Format("02.01.2006")
+			}
+
 			newVal := val
 			newVal = strings.ReplaceAll(newVal, "{{ContractID}}", meta.ContractID)
 			newVal = strings.ReplaceAll(newVal, "{{ContractNumber}}", meta.ContractNumber)
 			newVal = strings.ReplaceAll(newVal, "{{ContractDate}}", meta.ContractDate)
 			newVal = strings.ReplaceAll(newVal, "{{WorkName}}", meta.WorkName)
 			newVal = strings.ReplaceAll(newVal, "{{StartDate}}", meta.StartDate.Format("02.01.2006"))
-			newVal = strings.ReplaceAll(newVal, "{{EndDate}}", meta.EndDate.Format("02.01.2006"))
+			newVal = strings.ReplaceAll(newVal, "{{EndDate}}", endDateStr)
 			newVal = strings.ReplaceAll(newVal, "{{DelayDays}}", fmt.Sprintf("%d", meta.DelayDays))
 			newVal = strings.ReplaceAll(newVal, "{{OverheadRate}}", fmt.Sprintf("%.0f%%", meta.OverheadRate*100))
 			newVal = strings.ReplaceAll(newVal, "{{EquipPrepayPercent}}", fmt.Sprintf("%.0f%%", meta.EquipPrepayPercent))

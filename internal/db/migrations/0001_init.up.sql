@@ -72,15 +72,6 @@ CREATE TABLE IF NOT EXISTS contracts (
     CONSTRAINT contracts_id_format CHECK (id ~ '^[0-9]{4}(-[A-Z]{1}[0-9]{1,2})?$')
 );
 
--- ---------------------------------------------------------
--- Ответственные лица
--- ---------------------------------------------------------
-CREATE TABLE IF NOT EXISTS contract_assignees (
-    contract_id TEXT NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
-    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (contract_id, user_id)
-);
 
 -- ---------------------------------------------------------
 -- Этапы договоров
