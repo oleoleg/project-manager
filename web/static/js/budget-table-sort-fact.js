@@ -1,4 +1,4 @@
-// web/static/budget-table-sort-fact.js
+// web/static/js/budget-table-sort-fact.js
 
 function sortFactTable(field, btnElement) {
     // Порядок видов работ (как в ФинПлане)

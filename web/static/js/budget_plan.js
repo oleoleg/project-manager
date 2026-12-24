@@ -1,4 +1,4 @@
-// web/static/budget_plan.js
+// web/static/js/budget_plan.js
 
 // Веса для сортировки Типа операции и Вида работы
 const TYPE_ORDER = {

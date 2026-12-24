@@ -1,4 +1,4 @@
-// web/static/budget-fact-costs.js
+// web/static/js/budget-fact-costs.js
 document.addEventListener('DOMContentLoaded', function() {
 
     const table = document.querySelector('#tab-costs .costs-table');

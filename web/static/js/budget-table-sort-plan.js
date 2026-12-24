@@ -1,4 +1,4 @@
-// web/static/budget-table-sort-plan.js
+// web/static/js/budget-table-sort-plan.js
 
  function sortTable(tableId, field, btnElement, groupConfig) {
     const table = document.getElementById(tableId);

@@ -1,4 +1,4 @@
-// web/static/app.js
+// web/static/js/app.js
 
 document.addEventListener('DOMContentLoaded', function() {
     // Плавное исчезновение Flash-плашки (глобальной)
