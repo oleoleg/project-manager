@@ -386,6 +386,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 		r.Post("/dashboard/quick-contracts/remove", dashH.RemoveQuickContract)
 
 		r.Get("/settings", settingsH.Index)
+		r.Get("/download/agent", settingsH.DownloadAgent)
 		r.Post("/settings/theme", settingsH.SaveTheme)
 		r.Post("/settings/dashboard", settingsH.SaveDashboard)
 		r.Post("/settings/privacy", settingsH.SavePrivacy)

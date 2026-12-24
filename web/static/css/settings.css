@@ -21,3 +21,7 @@
 .theme-light { background: #f5f6fa; color: #2f3640; }
 .theme-dark  { background: #1e222b; color: #e6e9ee; }
 
+/* Блок «Клиент Project Manager (Агент)» */
+.agent-block .hint {
+    margin-bottom: 0;
+}

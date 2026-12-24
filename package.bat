@@ -42,6 +42,8 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
+if not exist "dist\web\downloads" mkdir "dist\web\downloads"
+copy /Y "dist\ProjectManager-Agent-Setup.exe" "dist\web\downloads\ProjectManager-Agent-Setup.exe" >nul
 
 echo.
 echo === Готово ===

@@ -14,6 +14,11 @@
       <tbody>
         <tr><th style="width:220px">APP_ENV</th><td>{{ .S.AppEnv }}</td></tr>
         <tr><th>HTTP_PORT</th><td>{{ .S.HTTPPort }}</td></tr>
+        <tr><th>BaseDir (рабочая папка)</th><td><code class="server-path">{{ .BaseDir }}</code></td></tr>
+        <tr><th>Web</th><td><code class="server-path">{{ .BaseDir }}\web</code></td></tr>
+        <tr><th>Шаблоны</th><td><code class="server-path">{{ .BaseDir }}\web\templates</code></td></tr>
+        <tr><th>Логи</th><td><code class="server-path">{{ .BaseDir }}\logs</code></td></tr>
+        <tr><th>Инсталлятор агента</th><td><code class="server-path">{{ .AgentInstallerPath }}</code></td></tr>
       </tbody>
     </table>
   </div>

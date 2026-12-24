@@ -35,49 +35,9 @@ Root: HKCU; Subkey: "Software\Classes\pm-agent"; ValueType: string; ValueName: "
 Root: HKCU; Subkey: "Software\Classes\pm-agent"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\pm-agent\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\pm-agent.exe"" ""%1"""; Flags: uninsdeletekey
 
-[Run]
-; Запуск Агента после установки
-Filename: "{app}\pm-agent.exe"; Description: "Запустить Project Manager Agent"; Flags: nowait postinstall skipifsilent
-
 [UninstallRun]
 Filename: "taskkill.exe"; Parameters: "/F /IM pm-agent.exe"; Flags: runhidden waituntilterminated
 
-[Code]
-var
-  ServerPage: TInputQueryWizardPage;
-
-procedure InitializeWizard();
-begin
-  // Страница настройки сервера
-  ServerPage := CreateInputQueryPage(wpSelectDir,
-    'Подключение к серверу',
-    'Укажите адрес сервера Project Manager',
-    'Этот адрес будет использоваться для перехода в веб-интерфейс.');
-  ServerPage.Add('IP-адрес или домен сервера:', False);
-  ServerPage.Add('Порт (HTTP):', False);
-
-  ServerPage.Values[0] := 'localhost';
-  ServerPage.Values[1] := '8080';
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  ConfigContent: String;
-  ConfigFile: String;
-begin
-  if CurStep = ssPostInstall then
-  begin
-    // Создаем папку в %APPDATA%\ProjectManager
-    ForceDirectories(ExpandConstant('{userappdata}\ProjectManager'));
-    
-    // Формируем JSON для agent.config.json
-    ConfigFile := ExpandConstant('{userappdata}\ProjectManager\agent.config.json');
-    ConfigContent :=
-      '{' + #13#10 +
-      '  "autostart": true,' + #13#10 +
-      '  "server_url": "http://' + ServerPage.Values[0] + ':' + ServerPage.Values[1] + '"' + #13#10 +
-      '}';
-      
-    SaveStringToFile(ConfigFile, ConfigContent, False);
-  end;
-end;
+[UninstallDelete]
+; Удаляем остатки старой версии (config + picked_path), если остались
+Type: filesandordirs; Name: "{userappdata}\ProjectManager"

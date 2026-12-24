@@ -32,6 +32,12 @@ func (h *ServerSettingsHandler) Index(w http.ResponseWriter, r *http.Request) {
 	data["LogSettings"] = h.svc.GetLogSettings(r.Context())
 	data["AuditSettings"] = h.svc.GetAuditSettings(r.Context())
 	data["AuditLastClean"] = h.svc.GetLastAuditCleanDate(r.Context())
+	data["BaseDir"] = h.baseDir
+	if p, err := findAgentInstaller(); err == nil {
+		data["AgentInstallerPath"] = p
+	} else {
+		data["AgentInstallerPath"] = "(не найден)"
+	}
 	RenderTemplate(w, h.tmpl, "app_settings.html", data)
 }
 

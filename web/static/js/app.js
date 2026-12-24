@@ -31,3 +31,5 @@ window.toggleSection = function (id) {
         btn.setAttribute("aria-expanded", String(!collapsed));
     }
 };
+
+
