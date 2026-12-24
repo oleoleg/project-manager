@@ -1,0 +1,114 @@
+/* =====================================================
+   Этапы: стили списка этапов и формы этапа (таблица затрат)
+   ===================================================== */
+
+/* ---------- Таблица затрат (форма этапа) ---------- */
+.costs-table-wrapper {
+    overflow-x: auto;
+    margin-top: 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    background: var(--surface);
+}
+.costs-table {
+    border-collapse: collapse;
+    font-size: 13px;
+    width: 100%;
+    min-width: 1100px;
+}
+.costs-table th, .costs-table td {
+    padding: 4px 6px;
+    text-align: left;
+    border-bottom: 1px solid var(--border-soft);
+    vertical-align: middle;
+}
+.costs-table thead th {
+    background: var(--surface-alt);
+    font-weight: 600;
+    color: var(--text-mid);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+.costs-table tbody tr:last-child td { border-bottom: none; }
+.costs-table input,
+.costs-table select {
+    width: 100%;
+    padding: 5px 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 13px;
+    background: var(--surface);
+    color: var(--text);
+}
+.costs-table.compact .col-lockable { display: none; }
+
+.costs-table th.num, 
+.costs-table td.num { 
+    text-align: right; 
+}
+ 
+
+/* Убираем рамку у readonly-полей в режиме просмотра */
+.costs-table[data-readonly="true"] input {
+    background: transparent !important;
+    border-color: transparent !important;
+    cursor: default;
+    color: var(--text) !important;
+}
+form.form { max-width: 100%; }
+
+.costs-table.compact .col-optional { display: none; }
+
+
+/* ---------- Переключатель «В работе / Все» ---------- */
+.stage-toggle {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+}
+.stage-toggle .btn {
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    color: var(--text);
+}
+.stage-toggle .btn.active {
+    background: var(--accent);
+    color: #fff;
+}
+
+
+/* ---------- Список этапов ---------- */
+.stages-table th, .stages-table td {
+    padding: 8px 10px;
+    font-size: 13px;
+    vertical-align: top;
+}
+.stages-table .col-money { min-width: 100px; text-align: right; white-space: nowrap; }
+.stages-table .num { text-align: right; white-space: nowrap; }
+.stages-table .cell-stage { min-width: 220px; }
+.stages-table .actions { text-align: right; white-space: nowrap; min-width: 130px; }
+.stages-table .actions .btn-sm { padding: 3px 7px; font-size: 12px; }
+
+
+/* ---------- Ширины колонок таблицы затрат ---------- */
+.costs-table td.cell-work-kind  { min-width: 110px; }
+.costs-table td.cell-work-sale  { min-width: 110px; }
+.costs-table td.cell-fot        { min-width: 130px; }  /* ФОТп — до десятков млн */
+.costs-table td.cell-ratio      { min-width: 60px;  }  /* Коэф — 0.00 */
+.costs-table td.cell-days       { min-width: 60px;  }  /* т/з — круглые */
+.costs-table td.cell-rate       { min-width: 100px; }  /* Ставка — до 10 000 */
+.costs-table td.cell-travel     { min-width: 100px; }
+.costs-table td.cell-eq-sale    { min-width: 100px; }
+.costs-table td.cell-eq-cost    { min-width: 100px; }
+.costs-table td.cell-sub        { min-width: 100px; }
+.costs-table td.cell-comm       { min-width: 100px;  }
+.costs-table td.cell-other      { min-width: 100px; }  /* Другое — больше */
+ 
+.cell-fot, .cell-ratio, .cell-days, .cell-rate { position: relative; }

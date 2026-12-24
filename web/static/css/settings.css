@@ -1,0 +1,23 @@
+
+
+/* Настройки: тема */
+.theme-options {
+    display: flex; gap: 12px; margin-top: 8px;
+}
+.theme-option {
+    cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    flex: 1;
+}
+.theme-option input[type="radio"] { margin: 0; }
+.theme-preview {
+    display: block; width: 100%; text-align: center;
+    padding: 20px 0; border-radius: 8px; font-size: 14px;
+    border: 2px solid var(--border);
+}
+.theme-option input[type="radio"]:checked + .theme-preview {
+    border-color: var(--accent);
+}
+.theme-light { background: #f5f6fa; color: #2f3640; }
+.theme-dark  { background: #1e222b; color: #e6e9ee; }
+

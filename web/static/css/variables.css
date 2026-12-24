@@ -1,0 +1,91 @@
+/* =====================================================
+   Переменные темы
+   ===================================================== */
+:root,
+html[data-theme="light"] {
+    --bg: #e5e7eb;
+    --surface: #ffffff;
+    --surface-alt: #fafbfc;
+    --surface-soft: #f1f2f6;
+    --border: #dcdde1;
+    --border-soft: #f1f2f6;
+    --text: #2f3640;
+    --text-mid: #57606f;
+    --text-muted: #718093;
+    --text-soft: #a4b0be;
+    --accent: #40739e;
+    --accent-hover: #38678a;
+    --accent-soft: rgba(64, 115, 158, 0.1);
+    --header-bg: #2f3640;
+    --header-text: #ffffff;
+    --header-muted: rgba(255, 255, 255, 0.85);
+    --header-border: rgba(255, 255, 255, 0.3);
+    --header-hover: rgba(255, 255, 255, 0.1);
+    --shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+    --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.2);
+
+    --danger-bg: #fff5f5;
+    --danger-border: #f8d7da;
+    --danger-text: #721c24;
+    --danger-btn-bg: #c0392b;
+    --danger-btn-hover: #a93226;
+
+    --flash-bg: #d4edda;
+    --flash-text: #155724;
+
+    --error-bg: #ffe0e0;
+    --error-text: #c0392b;
+
+    --row-hover: #fafbfc;
+    --row-overdue-bg: #fff5f5;
+
+    --btn-soft-bg: #eef1f5;
+    --btn-soft-hover: #e0e5ec;
+
+    --row-changed-bg: #fffbe6;
+    --row-changed-selected-bg: #ffeaa7;
+}
+
+html[data-theme="dark"] {
+    --bg: #1e222b;
+    --surface: #272c37;
+    --surface-alt: #2f3542;
+    --surface-soft: #2f3542;
+    --border: #3a4150;
+    --border-soft: #343a47;
+    --text: #e6e9ee;
+    --text-mid: #c2c8d2;
+    --text-muted: #96a0b0;
+    --text-soft: #6b7688;
+    --accent: #5b9bd5;
+    --accent-hover: #4a8ac4;
+    --accent-soft: rgba(91, 155, 213, 0.15);
+    --header-bg: #161a22;
+    --header-text: #e6e9ee;
+    --header-muted: rgba(230, 233, 238, 0.85);
+    --header-border: rgba(230, 233, 238, 0.25);
+    --header-hover: rgba(230, 233, 238, 0.08);
+    --shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.5);
+
+    --danger-bg: #3a2027;
+    --danger-border: #5c2f38;
+    --danger-text: #ff9aa5;
+    --danger-btn-bg: #c0392b;
+    --danger-btn-hover: #a93226;
+
+    --flash-bg: #1f3d2a;
+    --flash-text: #9fe0b3;
+
+    --error-bg: #3a2027;
+    --error-text: #ff9aa5;
+
+    --row-hover: #2f3542;
+    --row-overdue-bg: #3a2027;
+
+    --btn-soft-bg: #343a47;
+    --btn-soft-hover: #3f4655;
+
+    --row-changed-bg: #4a3d1a;
+    --row-changed-selected-bg: #5a4a1e;
+}

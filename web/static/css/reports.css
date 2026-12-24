@@ -1,0 +1,18 @@
+
+
+/* =====================================================
+  Рапорта
+   ===================================================== */
+
+.report-row { cursor: pointer; user-select: none; }
+.report-row:hover { background-color: var(--surface-soft); }
+.report-row.row-selected { background-color: var(--accent-soft) !important; }
+.report-row.row-changed td { background-color: var(--row-changed-bg) !important; }
+.report-row.row-changed.row-selected td { background-color: var(--row-changed-selected-bg) !important; }
+.report-row.row-changed td { color: var(--text); }
+.sub-text {
+    font-size: 11px;
+    color: var(--text-soft);
+    margin-top: 2px;
+    line-height: 1.2;
+}

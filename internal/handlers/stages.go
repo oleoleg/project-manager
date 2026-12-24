@@ -141,6 +141,11 @@ func (h *StageHandler) New(w http.ResponseWriter, r *http.Request) {
 	workKinds, _ := h.svc.WorkKinds(r.Context())
 	nextOrder, _ := h.svc.Totals(r.Context(), contractID)
 
+	returnTo := r.URL.Query().Get("return_to")
+	if returnTo != "acts" {
+		returnTo = "stages"
+	}
+
 	data := ContractBaseData(r, "Новый этап", contract, h.cpSvc)
 	data["Stage"] = &models.Stage{
 		ContractID: contractID,
@@ -151,6 +156,7 @@ func (h *StageHandler) New(w http.ResponseWriter, r *http.Request) {
 	data["WorkKinds"] = workKinds
 	data["IsNew"] = true
 	data["Error"] = ""
+	data["ReturnTo"] = returnTo
 
 	RenderTemplate(w, h.tmpl, "stage_form.html", data)
 }
@@ -187,6 +193,7 @@ func (h *StageHandler) Create(w http.ResponseWriter, r *http.Request) {
 			"stage_name":   st.Name,
 		})
 	}
+
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages/"+st.GUID+"/edit?costs=1&flash="+url.QueryEscape("Этап создан. Теперь заполните затраты."), http.StatusSeeOther)
 }
 
@@ -252,6 +259,11 @@ func (h *StageHandler) Update(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	returnTo := r.FormValue("return_to")
+	if returnTo == "acts" {
+		http.Redirect(w, r, "/contracts/"+contractID+"/acts?flash="+url.QueryEscape("Изменения сохранены"), http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/contracts/"+contractID+"/stages?flash="+url.QueryEscape("Изменения сохранены"), http.StatusSeeOther)
 }
 
@@ -339,6 +351,14 @@ func (h *StageHandler) renderFormWithError(w http.ResponseWriter, r *http.Reques
 	contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
 	workKinds, _ := h.svc.WorkKinds(r.Context())
 
+	returnTo := r.FormValue("return_to")
+	if returnTo == "" {
+		returnTo = r.URL.Query().Get("return_to")
+	}
+	if returnTo != "acts" {
+		returnTo = "stages"
+	}
+
 	var costs []models.StageCost
 	if !isNew && st.GUID != "" {
 		costs, _ = h.costSvc.ListByStage(r.Context(), st.GUID)
@@ -367,6 +387,7 @@ func (h *StageHandler) renderFormWithError(w http.ResponseWriter, r *http.Reques
 	if errMsg != "" {
 		w.WriteHeader(http.StatusBadRequest)
 	}
+	data["ReturnTo"] = returnTo
 
 	RenderTemplate(w, h.tmpl, "stage_form.html", data)
 }

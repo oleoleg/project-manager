@@ -1,0 +1,278 @@
+/* =====================================================
+   Бюджет: ФинФакт
+   ===================================================== */
+
+/* Строка, которая подтверждена (залита зеленым) */
+.fact-row.confirmed td {
+    background-color: var(--flash-bg) !important;
+}
+
+/* Измененная вручную сумма (желтый цвет текста) */
+input.fact-input.manual-edit {
+    color: var(--header-warn, #e6b800) !important; 
+    font-weight: bold;
+}
+
+/* Поля ввода в таблице фактов */
+.fact-input {
+    width: 100%;
+    padding: 4px 6px;
+    font-size: 14px !important;
+    border: 1px solid var(--border); /* Рамка видна и на белом, и на темном фоне */
+    border-radius: 4px;
+    background: var(--surface-soft); /* Чуть серый фон, чтобы выделялся на белой карточке */
+    color: var(--text);
+    box-sizing: border-box;
+    font-family: inherit;
+    min-height: 30px;
+}
+
+
+.fact-input:focus {
+    border-color: var(--accent);
+    background: var(--surface);
+    outline: none;
+}
+
+/* Заблокированное поле (если подтверждено) */
+.fact-input[readonly] {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-muted);
+    padding-left: 0;
+    cursor: default;
+    box-shadow: none;
+}
+ 
+textarea.fact-input {
+    line-height: 1.2;
+    overflow: hidden;
+    display: block;
+    resize: vertical;
+}
+
+.plan-hint {
+    font-size: 11px;
+    color: var(--text-soft);
+    margin-top: 2px;
+}
+
+/* Выравнивание по вертикали */
+#fact-table td {
+    vertical-align: middle;
+    padding: 4px 6px;
+}
+
+/* --- Панель управления бюджетом (План/Факт) --- */
+.budget-toolbar {
+    padding: 10px 15px;
+    margin-bottom: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.budget-toolbar-left,
+.budget-toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.budget-status-label {
+    font-weight: bold;
+    font-size: 13px;
+    color: var(--text-mid);
+}
+
+/* Единый стиль для всех плашек статуса */
+.budget-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: bold;
+    color: white;
+    border: none;
+    line-height: 1.2;
+}
+
+/* Цвета плашек */
+.budget-tag-active { background: #28a745; }
+.budget-tag-approved { background: #17a2b8; }
+.budget-tag-draft { background: #6c757d; }
+
+/* Выравниваем формы внутри панели, чтобы они не добавляли лишних отступов */
+.budget-toolbar form {
+    margin: 0;
+    display: flex;
+}
+
+/* Кнопки в панели управления (приводим к одному размеру с плашками) */
+.budget-toolbar .btn-sm {
+    padding: 6px 12px;
+    font-size: 13px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Кнопки с конкретными цветами */
+.btn-success-custom { background-color: #28a745; color: white; border-color: #28a745; }
+.btn-success-custom:hover { background-color: #218838; color: white; }
+.btn-approve-custom { background-color: #17a2b8; color: white; border-color: #17a2b8; }
+.btn-approve-custom:hover { background-color: #138496; color: white; }
+.btn-revoke-custom { background-color: #6c757d; color: white; border-color: #6c757d; }
+.btn-revoke-custom:hover { background-color: #5a6268; color: white; }
+
+
+/* Цвета для отклонений (Сравнение План/Факт) */
+.text-success { color: #2ecc71 !important; }
+.text-danger { color: #e74c3c !important; }
+.text-neutral { color: inherit; }
+
+/* В темной теме сделаем их чуть ярче */
+html[data-theme="dark"] .text-success { color: #4cd137 !important; }
+html[data-theme="dark"] .text-danger { color: #ff6b6b !important; }
+
+
+/* Стили для новых и удаляемых строк */
+.cost-row.is-new {
+    background-color: rgba(40, 167, 69, 0.1) !important;
+    border-left: 3px solid #28a745;
+}
+
+.cost-row.is-deleted td {
+    text-decoration: line-through;
+    opacity: 0.5;
+}
+
+.cost-row.is-deleted input, 
+.cost-row.is-deleted select {
+    pointer-events: none;
+    background: transparent;
+    border-color: transparent;
+}
+
+.cost-row.row-error {
+    background-color: var(--error-bg) !important;
+}
+
+.stage-header-row.row-error {
+    background-color: var(--error-bg) !important;
+}
+
+ /* Стили для поля, которое вычисляется автоматически (auto) */
+.costs-table input.is-auto {
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    color: var(--text-muted) !important;
+    padding-right: 16px; /* Оставляем место для кнопки */
+    font-weight: normal;
+}
+
+
+.costs-table input.is-auto:hover {
+    background: var(--surface-soft) !important;
+    border-color: var(--accent) !important;
+}
+
+/* Стили для подписи "auto" */
+.auto-label {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10px;
+    color: var(--accent); /* Синий цвет для заметности */
+    text-transform: uppercase;
+    font-weight: bold;
+    pointer-events: none; /* Чтобы клик проходил на поле ввода */
+}
+
+
+/* Кнопка переключения режима "auto" */
+.auto-toggle-btn {
+    position: absolute;
+    right: -2px; /* Чуть выступает за край */
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-soft);
+    font-size: 10px;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    z-index: 10;
+    transition: all 0.2s;
+}
+
+.auto-toggle-btn:hover {
+    background: var(--surface-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+/* Активное состояние (когда поле вычисляется) */
+.auto-toggle-btn.active {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+    opacity: 0.8;
+}
+
+.auto-toggle-btn.active:hover {
+    opacity: 1;
+}
+
+
+ 
+
+/* В режиме чтения отступ не нужен, выравниваем ровно по краю */
+.costs-table[data-readonly="true"] td.num input {
+    padding-right: 0;
+}
+
+.cost-row.row-error,
+.stage-header-row.row-error {
+    cursor: help;
+}
+
+/* Выравнивание по правому краю для всех числовых полей */
+.costs-table td.num input {
+    text-align: right;
+}
+
+/* Резервируем место под кнопку A ТОЛЬКО в нужных колонках */
+.costs-table td.cell-fot input, 
+.costs-table td.cell-days input, 
+.costs-table td.cell-rate input {
+    padding-right: 16px;
+}
+
+
+
+/* =====================================================
+   Таблица ФОТ (budget_fot.html)
+   ===================================================== */
+
+/* Стили для мелкого плана в заголовке */
+.fot-plan-hint {
+    font-size: 11px;
+    color: var(--text-soft);
+    display: block;
+    margin-top: 2px;
+}

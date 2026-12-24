@@ -50,14 +50,15 @@ func ContractBaseData(r *http.Request, title string, c *models.Contract, cpSvc *
 	data["Contract"] = c
 	data["ContractStatuses"] = statuses
 	data["Types"] = types
+	if c == nil {
+		return data
+	}
 	data["StatusName"] = findStatusName(statuses, c.StatusCode)
 	data["TypeName"] = findTypeName(types, c.ContractType)
 
-	if c != nil && c.CounterpartyID != "" {
+	if c.CounterpartyID != "" {
 		cp, _ := cpSvc.GetByID(r.Context(), c.CounterpartyID)
 		data["Counterparty"] = cp
-	} else {
-		data["Counterparty"] = nil
 	}
 
 	return data

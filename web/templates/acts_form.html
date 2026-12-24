@@ -4,21 +4,42 @@
 {{ $isNew := .IsNew }}
 {{ $stage := .Stage }}
 
-<p class="back-link">
+<div class="page-header">
+    <div class="contract-title">
+        <h2>
+            {{ if $isNew }}
+                Новый акт. 
+            {{ else }}
+                {{ $a.Name }}. 
+            {{ end }}
+            {{ if .Contract.ContractNumber }}
+               Договор № {{ .Contract.ContractNumber }} от {{ if .Contract.ContractDate }}{{ .Contract.ContractDate.Format "02.01.2006" }}{{ else }}—{{ end }}
+            {{ end }}
+            <span class="contract-id">ID: {{ .Contract.ID }}</span>
+        </h2>
+        <p class="contract-subtitle">
+            {{ if .Contract.WorkName }}{{ .Contract.WorkName }}{{ else }}<span class="muted">наименование не указано</span>{{ end }}
+            {{ if .Counterparty }}
+                &nbsp;·&nbsp;
+                <a href="/counterparties/{{ .Counterparty.ID }}">{{ .Counterparty.Name }}</a>
+            {{ end }}
+        </p>
+        <div class="breadcrumb" style="margin-bottom: 16px;">
+            <a href="/contracts/{{ .Contract.ID }}">Договор {{ .Contract.ID }}</a>
+            &rarr; <a href="/contracts/{{ .Contract.ID }}/stages">Этапы</a>
+            &rarr; <a href="/contracts/{{ .Contract.ID }}/acts">Акты</a>          
+            &rarr; <span style="color: var(--text-soft);">{{ if $isNew }}Новый акт{{ else }}Редактирование{{ end }}</span>
+        </div>
+    </div>
+</div>
+
+ <p class="back-link">
     {{ if eq .ReturnTo "acts" }}
         <a href="/contracts/{{ .Contract.ID }}/acts">← Назад к актам</a>
     {{ else }}
         <a href="/contracts/{{ .Contract.ID }}/stages">← Назад к этапам</a>
     {{ end }}
 </p>
-
-<p class="breadcrumb">
-    <a href="/contracts">Договоры</a> →
-    <a href="/contracts/{{ .Contract.ID }}">Договор {{ .Contract.ID }}</a> →
-    <a href="/contracts/{{ .Contract.ID }}/stages">Этапы</a>
-    {{ if $stage }} → {{ $stage.Name }}{{ end }}
-</p>
-
 
 {{ if .Error }}<div class="error">{{ .Error }}</div>{{ end }}
 

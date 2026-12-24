@@ -3,8 +3,10 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -79,6 +81,17 @@ func (h *ActHandler) ActsIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	remaining := totalCost - totalClosed
 
+	// Предупреждение: этап закрыт (StatusCode==3), но Cost != ClosedByActs
+	var warnings []string
+	for _, s := range stages {
+		if s.StatusCode == 3 && math.Abs(s.Cost-s.ClosedByActs) > 1.0 {
+			warnings = append(warnings, fmt.Sprintf(
+				"Этап %s «%s» имеет статус «Закрыт», но Стоимость (%.2f ₽) не сходится с Закрыто (%.2f ₽). Разница: %.2f ₽.",
+				s.StageNumber, s.Name, s.Cost, s.ClosedByActs, s.Cost-s.ClosedByActs,
+			))
+		}
+	}
+
 	// --- Группировка по этапам ---
 	// map[stageGUID] -> список актов (каждый акт + сумма на этот этап)
 	type StageActView struct {
@@ -116,6 +129,7 @@ func (h *ActHandler) ActsIndex(w http.ResponseWriter, r *http.Request) {
 	data["Acts"] = acts
 	data["StageGroups"] = stageGroups
 	data["View"] = view
+	data["Warnings"] = warnings
 
 	// Итоги
 	data["TotalStages"] = totalStages
@@ -312,8 +326,7 @@ func (h *ActHandler) NewForm(w http.ResponseWriter, r *http.Request) {
 		returnTo = "stages"
 	}
 
-	data := BaseData(r, "Новый акт")
-	data["Contract"] = contract
+	data := ContractBaseData(r, "Новый акт", contract, h.cpSvc)
 	data["Stage"] = stage
 	data["Stages"] = stages
 	data["Act"] = &models.Act{}
@@ -343,8 +356,7 @@ func (h *ActHandler) EditForm(w http.ResponseWriter, r *http.Request) {
 	stages, _ := h.stageSvc.List(r.Context(), contractID)
 	links, _ := h.svc.StagesLinkedToAct(r.Context(), actGUID)
 
-	data := BaseData(r, "Акт")
-	data["Contract"] = contract
+	data := ContractBaseData(r, "Акт", contract, h.cpSvc)
 	data["Act"] = act
 	data["Stages"] = stages
 	data["ActKinds"] = models.ActKindRefs()
@@ -440,8 +452,7 @@ func (h *ActHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Update(r.Context(), act, links); err != nil {
 		contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
 		stages, _ := h.stageSvc.List(r.Context(), contractID)
-		data := BaseData(r, "Акт")
-		data["Contract"] = contract
+		data := ContractBaseData(r, "Акт", contract, h.cpSvc)
 		data["Act"] = act
 		data["Stages"] = stages
 		data["ActKinds"] = models.ActKindRefs()
@@ -567,8 +578,7 @@ func (h *ActHandler) NewAttachmentForm(w http.ResponseWriter, r *http.Request) {
 	}
 	contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
 
-	data := BaseData(r, "Новое приложение")
-	data["Contract"] = contract
+	data := ContractBaseData(r, "Новое приложение", contract, h.cpSvc)
 	data["Act"] = act
 	data["Attachment"] = &models.ActAttachment{}
 	data["ActKinds"] = models.ActKindRefs()
@@ -595,8 +605,7 @@ func (h *ActHandler) EditAttachmentForm(w http.ResponseWriter, r *http.Request) 
 	contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
 	act, _ := h.svc.GetByID(r.Context(), att.ActGUID)
 
-	data := BaseData(r, "Приложение")
-	data["Contract"] = contract
+	data := ContractBaseData(r, "Приложение", contract, h.cpSvc)
 	data["Act"] = act
 	data["Attachment"] = att
 	data["ActKinds"] = models.ActKindRefs()
@@ -617,8 +626,7 @@ func (h *ActHandler) CreateAttachment(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.CreateAttachment(r.Context(), a); err != nil {
 		act, _ := h.svc.GetByID(r.Context(), actGUID)
 		contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
-		data := BaseData(r, "Новое приложение")
-		data["Contract"] = contract
+		data := ContractBaseData(r, "Новое приложение", contract, h.cpSvc)
 		data["Act"] = act
 		data["Attachment"] = a
 		data["ActKinds"] = models.ActKindRefs()
@@ -666,8 +674,7 @@ func (h *ActHandler) UpdateAttachment(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.UpdateAttachment(r.Context(), a); err != nil {
 		act, _ := h.svc.GetByID(r.Context(), existing.ActGUID)
 		contract, _ := h.contractSvc.GetByID(r.Context(), contractID)
-		data := BaseData(r, "Приложение")
-		data["Contract"] = contract
+		data := ContractBaseData(r, "Приложение", contract, h.cpSvc)
 		data["Act"] = act
 		data["Attachment"] = a
 		data["ActKinds"] = models.ActKindRefs()
@@ -953,8 +960,7 @@ func (h *ActHandler) renderNewFormError(w http.ResponseWriter, r *http.Request, 
 		returnTo = "stages"
 	}
 
-	data := BaseData(r, "Новый акт")
-	data["Contract"] = contract
+	data := ContractBaseData(r, "Новый акт", contract, h.cpSvc)
 	data["Stages"] = stages
 	data["Act"] = act
 	data["ActKinds"] = models.ActKindRefs()

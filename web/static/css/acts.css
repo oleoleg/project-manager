@@ -1,0 +1,421 @@
+/* =====================================================
+   Акты: стили страницы «Акты договора» и модалки актов
+   ===================================================== */
+
+/* ---------- Иконка состояний "замок" ---------- */
+.lock-btn {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0;
+    opacity: 0.25;               /* открытый — совсем тусклый */
+    line-height: 1;
+    transition: opacity 0.15s;
+}
+.lock-btn:hover { opacity: 0.9; } /* при наведении — проявляется */
+.lock-btn.locked { opacity: 0.85; } /* залоченный — заметный */
+
+
+/* ---------- Иконка состояний "цепочка" ---------- */
+.chain-icon {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 12px;
+    line-height: 1;
+    user-select: none;
+}
+.chain-on {
+    color: var(--accent);
+    /* яркая, заметная */
+}
+
+.chain-manual {
+    color: var(--text-muted);
+    opacity: 0.7;
+}
+
+/* ---------- Форма акта: файл, скрытые поля ---------- */
+/* Форма акта — строка выбора файла */
+.file-input-row {
+    display: flex;
+    gap: 8px;
+}
+.file-input-row input[type="text"] {
+    flex: 1;
+}
+.file-input-row .btn {
+    white-space: nowrap;
+}
+
+/* Скрытые по умолчанию поля формы акта — раскрываются через JS или сервер */
+#kind-custom-label,
+#att-kind-custom-label,
+#parent-label {
+    display: none;
+}
+#kind-custom-label.is-visible,
+#att-kind-custom-label.is-visible,
+#parent-label.is-visible {
+    display: flex;
+}
+
+/* ---------- Таблица актов / дерево актов и приложений ---------- */
+.acts-table th, .acts-table td { padding: 8px 10px; font-size: 13px; }
+.acts-table .actions { text-align: right; white-space: nowrap; }
+
+
+/* Дерево актов и приложений */
+.acts-table tr.act-main td {
+    border-bottom: 1px solid var(--border-soft);
+}
+.acts-table tr.act-child td {
+    background: var(--surface-alt);
+    color: var(--text-mid);
+    font-size: 12px;
+    border-bottom: 1px dashed var(--border-soft);
+}
+.acts-table tr.act-child td:first-child {
+    padding-left: 30px;
+}
+.acts-table tr.act-child-add td {
+    background: transparent;
+    padding: 6px 10px;
+}
+.tree-mark {
+    font-family: Consolas, "Courier New", monospace;
+    color: var(--text-soft);
+    margin-right: 4px;
+}
+
+/* ---------- Форма акта: распределение по этапам ---------- */
+.closed-by-acts-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+.closed-by-acts-row input[type="text"] {
+    flex: 1;
+}
+.closed-by-acts-row .lock-btn {
+    position: static;
+    transform: none;
+    padding: 6px 10px;
+    font-size: 16px;
+    opacity: 0.5;
+}
+.closed-by-acts-row .lock-btn:hover { opacity: 1; }
+.closed-by-acts-row .lock-btn.locked { opacity: 1; }
+
+/* Таблица распределения по этапам в форме акта */
+.links-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-top: 10px;
+}
+.links-table th,
+.links-table td {
+    padding: 6px 10px;
+    text-align: left;
+    font-size: 13px;
+    border-bottom: 1px solid var(--border-soft);
+}
+.links-table th {
+    background: var(--surface-alt);
+    font-weight: 600;
+    color: var(--text-mid);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+.links-table select,
+.links-table input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 13px;
+    background: var(--surface);
+    color: var(--text);
+}
+.links-table td:nth-child(2) { width: 160px; }
+.links-table td.link-actions {
+    width: 80px;
+    white-space: nowrap;
+    text-align: right;
+}
+.links-table td.link-actions .btn {
+    margin-left: 2px;
+}
+.link-fill {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+.link-fill:hover {
+    background: var(--accent);
+    color: #fff;
+}
+
+.distribution-body.is-collapsed {
+    display: none;
+}
+
+/* ---------- Модалка актов: шапка с «Закрыто по актам» ---------- */
+.acts-modal-summary {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    background: var(--surface-alt);
+    padding: 10px 14px;
+    border-radius: 8px;
+    margin-bottom: 14px;
+}
+.summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.summary-item.summary-toggle {
+    margin-left: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+.summary-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+}
+.summary-item strong {
+    font-size: 16px;
+    color: var(--text);
+}
+
+/* Шапка модалки актов */
+.modal-header .modal-title-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    flex: 1;
+}
+.modal-header .modal-title-row h3 {
+    font-size: 16px;
+    margin: 0;
+}
+.modal-header .modal-summary-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 20px;
+    margin-right: 8px;
+    flex-shrink: 0;
+}
+.modal-header .modal-summary-row input {
+    width: 150px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 14px;
+    background: var(--surface);
+    color: var(--text);
+    text-align: right;
+}
+.modal-header .modal-summary-row input:focus {
+    border-color: var(--accent);
+    outline: none;
+}
+.modal-header .modal-summary-row input.is-auto {
+    background: var(--surface-soft);
+    color: var(--text-muted);
+    cursor: not-allowed;
+}
+.modal-header .modal-summary-row .lock-btn {
+    position: static;
+    transform: none;
+    padding: 4px 8px;
+    font-size: 14px;
+    opacity: 0.5;
+    background: var(--btn-soft-bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    line-height: 1;
+}
+.modal-header .modal-summary-row .lock-btn:hover {
+    background: var(--btn-soft-hover);
+    opacity: 1;
+}
+.modal-header .modal-summary-row .lock-btn.locked {
+    opacity: 1;
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+.modal-header .modal-summary-row .summary-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+}
+
+#acts-modal-save {
+    padding: 4px 10px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    font-weight: bold;
+}
+#acts-modal-save:hover {
+    background: var(--accent);
+    color: #fff;
+}
+
+#acts-modal-save[disabled] {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+
+
+/* ======================= Акты: иерархия этап → акт → приложение ======================= */
+
+/* ---------- ЭТАП: приглушённый синеватый ---------- */
+.data-table tr.stage-header-row td {
+    background: #e8eef6;                 /* светлая тема: синеватый приглушённый фон */
+    border-top: 2px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+.data-table tr.stage-header-row td .stage-name,
+.data-table tr.stage-header-row td .stage-name a {
+    font-size: 15px;
+    font-weight: 600;
+    color: #2c4a6e;                      /* синеватый текст */
+    text-decoration: none;
+}
+.data-table tr.stage-header-row td a {
+    color: #2c4a6e;
+    text-decoration: none;
+}
+.data-table tr.stage-header-row td a:hover {
+    text-decoration: underline;
+}
+.data-table tr.stage-header-row:hover td {
+    background: #e2eaf4;
+}
+
+/* ---------- АКТ: светлее этапа ---------- */
+.data-table tr.act-row td {
+    background: #f7f9fc;
+    border-bottom: 1px solid var(--border-soft);
+}
+.data-table tr.act-row td:first-child {
+    padding-left: 28px;
+}
+.data-table tr.act-row td:nth-child(2) {
+    padding-left: 28px;
+}
+.data-table tr.act-row:hover td {
+    background: #eef3f9;
+}
+
+/* Строка «+ Акт» под этапом */
+.data-table tr.stage-add-row td {
+    background: #f7f9fc;
+    border-bottom: 1px solid var(--border-soft);
+    padding-top: 4px;
+    padding-bottom: 8px;
+    padding-left: 28px;
+}
+
+/* Текст акта — контрастный */
+.data-table tr.act-row td,
+.data-table tr.act-row .muted,
+.data-table tr.act-row .act-kind {
+    color: var(--text-mid);
+}
+.data-table tr.act-row strong {
+    color: var(--text);
+}
+
+/* ---------- Внутренние строки акта/приложения ---------- */
+.act-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.att-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-mid);
+    margin-top: 3px;
+}
+.act-link,
+.att-link {
+    text-decoration: none;
+    color: inherit;
+}
+.act-link:hover,
+.att-link:hover {
+    text-decoration: underline;
+}
+.act-add-attachment {
+    margin-top: 4px;
+    padding-left: 28px;
+}
+
+/* Приложения — ещё глубже, с вертикальной линией */
+.data-table tr.act-row .act-attachments {
+    margin-top: 6px;
+    padding-left: 20px;
+    border-left: 2px solid var(--border);
+    color: var(--text-mid);
+}
+
+/* ---------- ТЁМНАЯ ТЕМА: наоборот ---------- */
+html[data-theme="dark"] .data-table tr.stage-header-row td {
+    background: #1d2430;                 /* этап темнее, синеватый */
+    border-top-color: #3a4150;
+    border-bottom-color: #3a4150;
+}
+html[data-theme="dark"] .data-table tr.stage-header-row td .stage-name,
+html[data-theme="dark"] .data-table tr.stage-header-row td .stage-name a,
+html[data-theme="dark"] .data-table tr.stage-header-row td a {
+    color: #a8c6e8;                      /* синеватый светлый текст */
+}
+html[data-theme="dark"] .data-table tr.stage-header-row:hover td {
+    background: #222b39;
+}
+
+html[data-theme="dark"] .data-table tr.act-row td {
+    background: #2b3340;                 /* акт светлее этапа */
+    border-bottom-color: #3a4250;
+}
+html[data-theme="dark"] .data-table tr.act-row:hover td {
+    background: #333c4b;
+}
+html[data-theme="dark"] .data-table tr.stage-add-row td {
+    background: #2b3340;
+    border-bottom-color: #3a4250;
+}
+html[data-theme="dark"] .data-table tr.act-row td,
+html[data-theme="dark"] .data-table tr.act-row .muted,
+html[data-theme="dark"] .data-table tr.act-row .act-kind {
+    color: var(--text-mid);
+}
+html[data-theme="dark"] .data-table tr.act-row strong {
+    color: var(--text);
+}

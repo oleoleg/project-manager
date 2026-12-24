@@ -43,12 +43,16 @@
     </div>
 </div>
 
+{{ if .Warnings }}
+<div class="warning">
+    {{ range .Warnings }}<div>⚠ {{ . }}</div>{{ end }}
+</div>
+{{ end }}
+
 {{/* ======================= Карточки итогов ======================= */}}
 <div class="totals">
     <div class="total-card"><span>Всего этапов</span><strong>{{ .TotalStages }}</strong></div>
     <div class="total-card"><span>Закрыто</span><strong>{{ money .TotalClosed }}</strong></div>
-</div>
-<div class="totals">
     <div class="total-card"><span>Сумма закрытия</span><strong>{{ money .TotalActSums }}</strong></div>
     <div class="total-card"><span>Остаток</span><strong>{{ money .Remaining }}</strong></div>
 </div>
@@ -64,7 +68,6 @@
                     <th>Этап</th>
                     <th class="num col-money">Стоимость</th>
                     <th class="num col-money">Закрыто</th>
-                    <th></th>
                 </tr>
                 </thead>
                 <tbody>
@@ -72,10 +75,16 @@
                     {{ $s := .Stage }}
                     {{ $muted := false }}
                     {{ if or (eq $s.StatusCode 0) (eq $s.StatusCode 3) (eq $s.StatusCode 5) }}{{ $muted = true }}{{ end }}
+
+                    {{/* Строка этапа: клик по номеру/названию → форма этапа */}}
                     <tr class="stage-header-row {{ if $muted }}row-muted{{ end }}" data-stage-guid="{{ $s.GUID }}">
-                        <td>{{ $s.StageNumber }}</td>
+                        <td>
+                            <a href="/contracts/{{ $c.ID }}/stages/{{ $s.GUID }}/edit?return_to=acts">{{ $s.StageNumber }}</a>
+                        </td>
                         <td class="cell-stage">
-                            <div class="stage-name">{{ $s.Name }}</div>
+                            <div class="stage-name">
+                                <a href="/contracts/{{ $c.ID }}/stages/{{ $s.GUID }}/edit?return_to=acts">{{ $s.Name }}</a>
+                            </div>
                             <div class="stage-tags">
                                 <span class="tag tag-work">{{ $s.WorkKind }}</span>
                                 <span class="tag tag-status tag-status-{{ $s.StatusCode }}">{{ call $.StageStatusName $s.StatusCode }}</span>
@@ -87,7 +96,12 @@
                             {{ money $s.ClosedByActs }}
                             {{ if not $s.ClosedByActsManual }}<span class="chain-icon chain-on" title="Из актов">🔗</span>{{ end }}
                         </td>
-                        <td class="actions">
+                    </tr>
+
+                    {{/* Строка «+ Акт» под этапом */}}
+                    <tr class="stage-add-row">
+                        <td></td>
+                        <td colspan="3">
                             {{ if $.CanEdit }}
                                 <a href="/contracts/{{ $c.ID }}/acts/new?stage={{ $s.GUID }}&return_to=acts" class="btn btn-sm">+ Акт</a>
                             {{ end }}
@@ -99,18 +113,18 @@
                             {{ $a := .Act }}
                             <tr class="act-row">
                                 <td></td>
-                                <td colspan="4">
-                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                        <span class="muted">{{ call $.ActKindName $a.Kind }}</span>
-                                        <strong>{{ $a.Name }}</strong>
-                                        <span class="tag tag-status">на этап: {{ money .Amount }}</span>
-                                        {{ if $a.SignDate }}<span class="muted">от {{ $a.SignDate.Format "02.01.2006" }}</span>{{ end }}
-                                        <span style="flex: 1;"></span>
+                                <td colspan="3">
+                                    <div class="act-line">
                                         {{ if $a.FilePath }}
                                             <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/open" class="btn btn-sm" target="_blank" title="Открыть файл">📄</a>
                                         {{ end }}
-                                        <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/edit?return_to=acts" class="btn btn-sm">Изменить</a>
-                                        <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/attachments/new?return_to=acts" class="btn btn-sm">+ Приложение</a>
+                                        <span class="muted">{{ call $.ActKindName $a.Kind }}</span>
+                                        <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/edit?return_to=acts" class="act-link">
+                                            <strong>{{ $a.Name }}</strong>
+                                        </a>
+                                        <span class="tag tag-status">на этап: {{ money .Amount }}</span>
+                                        {{ if $a.SignDate }}<span class="muted">от {{ $a.SignDate.Format "02.01.2006" }}</span>{{ end }}
+                                        <span style="flex: 1;"></span>
                                         <form method="post" action="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/delete"
                                               onsubmit="return confirm('Удалить акт «{{ $a.Name }}»?');" class="inline">
                                             <input type="hidden" name="return_to" value="acts">
@@ -119,17 +133,18 @@
                                     </div>
 
                                     {{ if .Attachments }}
-                                        <div style="margin-top: 6px; padding-left: 20px;">
+                                        <div class="act-attachments">
                                             {{ range .Attachments }}
-                                                <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-mid); margin-top: 3px;">
+                                                <div class="att-line">
                                                     <span class="tree-mark">└─</span>
-                                                    <span>{{ call $.ActKindName .Kind }}</span>
-                                                    <span>{{ .Name }}</span>
-                                                    <span style="flex: 1;"></span>
                                                     {{ if .FilePath }}
                                                         <a href="/contracts/{{ $c.ID }}/attachments/{{ .GUID }}/open" class="btn btn-sm" target="_blank" title="Открыть файл">📄</a>
                                                     {{ end }}
-                                                    <a href="/contracts/{{ $c.ID }}/attachments/{{ .GUID }}/edit?return_to=acts" class="btn btn-sm">Изменить</a>
+                                                    <span>{{ call $.ActKindName .Kind }}</span>
+                                                    <a href="/contracts/{{ $c.ID }}/attachments/{{ .GUID }}/edit?return_to=acts" class="att-link">
+                                                        {{ .Name }}
+                                                    </a>
+                                                    <span style="flex: 1;"></span>
                                                     <form method="post" action="/contracts/{{ $c.ID }}/attachments/{{ .GUID }}/delete"
                                                           onsubmit="return confirm('Удалить приложение?');" class="inline">
                                                         <input type="hidden" name="return_to" value="acts">
@@ -139,13 +154,20 @@
                                             {{ end }}
                                         </div>
                                     {{ end }}
+
+                                    {{/* «+ Приложение» под актом */}}
+                                    {{ if $.CanEdit }}
+                                        <div class="act-add-attachment">
+                                            <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/attachments/new?return_to=acts" class="btn btn-sm">+ Приложение</a>
+                                        </div>
+                                    {{ end }}
                                 </td>
                             </tr>
                         {{ end }}
                     {{ else }}
                         <tr class="act-row">
                             <td></td>
-                            <td colspan="4" class="muted" style="font-size: 13px;">Актов по этому этапу нет.</td>
+                            <td colspan="3" class="muted" style="font-size: 13px;">Актов по этому этапу нет.</td>
                         </tr>
                     {{ end }}
                 {{ end }}
@@ -178,7 +200,12 @@
                     <tr class="act-row">
                         <td>{{ call $.ActKindName $a.Kind }}</td>
                         <td>
-                            <strong>{{ $a.Name }}</strong>
+                            {{ if $a.FilePath }}
+                                <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/open" class="btn btn-sm" target="_blank" title="Открыть файл">📄</a>
+                            {{ end }}
+                            <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/edit?return_to=acts" class="act-link">
+                                <strong>{{ $a.Name }}</strong>
+                            </a>
                             {{ if .Attachments }}
                                 <div class="sub-text">приложений: {{ len .Attachments }}</div>
                             {{ end }}
@@ -194,10 +221,6 @@
                             {{ end }}
                         </td>
                         <td class="actions">
-                            {{ if $a.FilePath }}
-                                <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/open" class="btn btn-sm" target="_blank" title="Открыть файл">📄</a>
-                            {{ end }}
-                            <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/edit?return_to=acts" class="btn btn-sm">Изменить</a>
                             <a href="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/attachments/new?return_to=acts" class="btn btn-sm">+ Приложение</a>
                             <form method="post" action="/contracts/{{ $c.ID }}/acts/{{ $a.GUID }}/delete"
                                   onsubmit="return confirm('Удалить акт «{{ $a.Name }}»?');" class="inline">
@@ -210,15 +233,16 @@
                         <tr class="act-child">
                             <td colspan="6" style="background: var(--surface-alt);">
                                 {{ range .Attachments }}
-                                    <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-mid); padding: 3px 0 3px 20px;">
+                                    <div class="att-line" style="padding: 3px 0 3px 20px;">
                                         <span class="tree-mark">└─</span>
-                                        <span>{{ call $.ActKindName .Kind }}</span>
-                                        <span>{{ .Name }}</span>
-                                        <span style="flex: 1;"></span>
                                         {{ if .FilePath }}
                                             <a href="/contracts/{{ $c.ID }}/attachments/{{ .GUID }}/open" class="btn btn-sm" target="_blank" title="Открыть файл">📄</a>
                                         {{ end }}
-                                        <a href="/contracts/{{ $c.ID }}/attachments/{{ .GUID }}/edit?return_to=acts" class="btn btn-sm">Изменить</a>
+                                        <span>{{ call $.ActKindName .Kind }}</span>
+                                        <a href="/contracts/{{ $c.ID }}/attachments/{{ .GUID }}/edit?return_to=acts" class="att-link">
+                                            {{ .Name }}
+                                        </a>
+                                        <span style="flex: 1;"></span>
                                         <form method="post" action="/contracts/{{ $c.ID }}/attachments/{{ .GUID }}/delete"
                                               onsubmit="return confirm('Удалить приложение?');" class="inline">
                                             <input type="hidden" name="return_to" value="acts">

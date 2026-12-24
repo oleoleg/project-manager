@@ -14,7 +14,6 @@
         <th>Логин</th>
         <th>ФИО</th>
         <th>Роль</th>
-        <th>Тема</th>
         <th>Статус</th>
         <th>Создан</th>
         <th></th>
@@ -27,7 +26,6 @@
             <td>{{ .Username }}</td>
             <td>{{ .FullName }}</td>
             <td>{{ call $.RoleLabel .RoleCode }}</td>
-            <td>{{ .Theme }}</td>
             <td>
                 {{ if .IsActive }}
                     <span class="badge badge-ok">активен</span>

@@ -3,7 +3,6 @@
 {{ $s := .Stage }}
 {{ $isNew := .IsNew }}
 
- 
 <div class="page-header">
     <div class="contract-title">
         <h2>
@@ -32,12 +31,22 @@
     </div>
 </div>
 
+
+<p class="back-link">
+    {{ if eq .ReturnTo "acts" }}
+        <a href="/contracts/{{ .Contract.ID }}/acts">← Назад к актам</a>
+    {{ else }}
+        <a href="/contracts/{{ .Contract.ID }}/stages">← Назад к этапам</a>
+    {{ end }}
+</p>
+ 
 {{ if .Error }}<div class="error">{{ .Error }}</div>{{ end }}
 
 <form method="post"
       action="{{ if $isNew }}/contracts/{{ .Contract.ID }}/stages{{ else }}/contracts/{{ .Contract.ID }}/stages/{{ $s.GUID }}{{ end }}"
       class="form" id="stage-form">
 
+    <input type="hidden" name="return_to" value="{{ .ReturnTo }}">
     <h3 class="form-section-title">Основное</h3>
 
     <label>
@@ -274,7 +283,11 @@
     {{ end }}
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">Сохранить</button>
-        <a href="/contracts/{{ .Contract.ID }}/stages" class="btn">Отмена</a>
+        {{ if eq .ReturnTo "acts" }}
+            <a href="/contracts/{{ .Contract.ID }}/acts" class="btn">Отмена</a>
+        {{ else }}
+            <a href="/contracts/{{ .Contract.ID }}/stages" class="btn">Отмена</a>
+        {{ end }}
     </div>
 </form>
 
