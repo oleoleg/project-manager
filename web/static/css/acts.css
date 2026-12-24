@@ -166,7 +166,21 @@
 .distribution-body.is-collapsed {
     display: none;
 }
-
+.stage-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.stage-line .stage-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: #2c4a6e;
+    text-decoration: none;
+}
+html[data-theme="dark"] .stage-line .stage-name {
+    color: #a8c6e8;
+}
 /* ---------- Модалка актов: шапка с «Закрыто по актам» ---------- */
 .acts-modal-summary {
     display: flex;
@@ -328,15 +342,7 @@
 .data-table tr.act-row:hover td {
     background: #eef3f9;
 }
-
-/* Строка «+ Акт» под этапом */
-.data-table tr.stage-add-row td {
-    background: #f7f9fc;
-    border-bottom: 1px solid var(--border-soft);
-    padding-top: 4px;
-    padding-bottom: 8px;
-    padding-left: 28px;
-}
+ 
 
 /* Текст акта — контрастный */
 .data-table tr.act-row td,
@@ -371,11 +377,7 @@
 .act-link:hover,
 .att-link:hover {
     text-decoration: underline;
-}
-.act-add-attachment {
-    margin-top: 4px;
-    padding-left: 28px;
-}
+} 
 
 /* Приложения — ещё глубже, с вертикальной линией */
 .data-table tr.act-row .act-attachments {
