@@ -116,65 +116,6 @@ var (
 	// Используем строковый CLSID для точности.
 )
 
-// openDirDialog открывает проверенный временем классический Windows-диалог выбора папки.
-// func openDirDialog() (string, error) {
-// 	buf := make([]uint16, 4096)
-
-// 	// Стандартные флаги Windows для классического диалога
-// 	const (
-// 		BIF_RETURNONLYFSDIRS = 0x00000001 // Выбирать только папки файловой системы
-// 		BIF_NEWDIALOGSTYLE   = 0x00000040 // Добавляет кнопку создания папок и делает окно растягиваемым
-// 		BIF_EDITBOX          = 0x00000010 // Добавляет текстовое поле ввода пути сверху
-// 	)
-
-// 	type browseInfoW struct {
-// 		hwndOwner      uintptr
-// 		pidlRoot       uintptr
-// 		pszDisplayName *uint16
-// 		lpszTitle      *uint16
-// 		ulFlags        uint32
-// 		lpfn           uintptr
-// 		lParam         uintptr
-// 		iImage         int32
-// 	}
-
-// 	title, _ := syscall.UTF16PtrFromString("Выбор папки проекта")
-
-// 	bi := browseInfoW{
-// 		hwndOwner:      0,
-// 		pidlRoot:       0,
-// 		pszDisplayName: &buf[0],
-// 		lpszTitle:      title,
-// 		ulFlags:        BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_EDITBOX,
-// 		lpfn:           0,
-// 		lParam:         0,
-// 		iImage:         0,
-// 	}
-
-// 	shell32 := syscall.NewLazyDLL("shell32.dll")
-// 	procSHBrowseForFolderW := shell32.NewProc("SHBrowseForFolderW")
-// 	procSHGetPathFromIDListW := shell32.NewProc("SHGetPathFromIDListW")
-
-// 	// Открываем диалоговое окно
-// 	pidl, _, _ := procSHBrowseForFolderW.Call(uintptr(unsafe.Pointer(&bi)))
-// 	if pidl == 0 {
-// 		return "", errors.New("folder dialog cancelled")
-// 	}
-// 	defer func() {
-// 		ole32 := syscall.NewLazyDLL("ole32.dll")
-// 		procCoTaskMemFree := ole32.NewProc("CoTaskMemFree")
-// 		procCoTaskMemFree.Call(pidl)
-// 	}()
-
-// 	// Извлекаем текстовый путь из структуры Windows IDList
-// 	ret, _, _ := procSHGetPathFromIDListW.Call(pidl, uintptr(unsafe.Pointer(&buf[0])))
-// 	if ret == 0 {
-// 		return "", errors.New("could not get path from dialog")
-// 	}
-
-// 	return syscall.UTF16ToString(buf), nil
-// }
-
 // openDirDialog открывает современный диалог выбора папки через встроенный PowerShell.
 func openDirDialog(initialDir string) (string, error) {
 	// Скрипт PowerShell

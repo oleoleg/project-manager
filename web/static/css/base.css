@@ -621,6 +621,7 @@ th .th-sub {
     padding: 14px 20px;
     background: var(--surface-alt);
     border-bottom: 1px solid var(--border-soft);
+    color: var(--text);
 }
 .modal-header h3 {
     font-size: 16px;

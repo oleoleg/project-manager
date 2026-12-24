@@ -224,6 +224,7 @@ html[data-theme="dark"] .stage-line .stage-name {
 .modal-header .modal-title-row h3 {
     font-size: 16px;
     margin: 0;
+    color: var(--text);
 }
 .modal-header .modal-summary-row {
     display: flex;
