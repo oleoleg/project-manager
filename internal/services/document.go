@@ -295,21 +295,11 @@ type DocumentService struct {
 	repo         *db.DocumentRepo
 	contractRepo *db.ContractRepo
 	cpRepo       *db.CounterpartyRepo
-	templatesDir string
+	templatesDir func() string
 }
 
-func NewDocumentService(
-	repo *db.DocumentRepo,
-	contractRepo *db.ContractRepo,
-	cpRepo *db.CounterpartyRepo,
-	templatesDir string,
-) *DocumentService {
-	return &DocumentService{
-		repo:         repo,
-		contractRepo: contractRepo,
-		cpRepo:       cpRepo,
-		templatesDir: templatesDir,
-	}
+func NewDocumentService(repo *db.DocumentRepo, contractRepo *db.ContractRepo, cpRepo *db.CounterpartyRepo, templatesDir func() string) *DocumentService {
+	return &DocumentService{repo: repo, contractRepo: contractRepo, cpRepo: cpRepo, templatesDir: templatesDir}
 }
 
 func (s *DocumentService) ListByContract(ctx context.Context, contractID string) ([]models.ContractDocument, error) {
@@ -482,7 +472,7 @@ func (s *DocumentService) GenerateFromTemplate(
 
 	relPath := BuildDocRelPath(c, doc, doc.CurrentStage, "draft", "docx", nextVer)
 	destFullPath := filepath.Join(c.ProjectURL, relPath)
-	templateFullPath := filepath.Join(s.templatesDir, templateName)
+	templateFullPath := filepath.Join(s.templatesDir(), templateName)
 
 	if err := GenerateDocxFromTemplate(templateFullPath, destFullPath, replacements); err != nil {
 		return 0, err
@@ -652,10 +642,11 @@ func (s *DocumentService) DeleteDocument(ctx context.Context, docID int64) error
 }
 
 func (s *DocumentService) ListDocxTemplates() []string {
-	if s.templatesDir == "" {
+	dir := s.templatesDir()
+	if dir == "" {
 		return nil
 	}
-	entries, err := os.ReadDir(s.templatesDir)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}

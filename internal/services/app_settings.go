@@ -17,18 +17,22 @@ import (
 // ServerSettingsService — серверные настройки: read-only снимок из cfg
 // + редактируемый REPORTS_API_URL, хранящийся в app_settings.
 type ServerSettingsService struct {
-	repo          *db.SettingsRepo
-	auditRepo     *db.AuditRepo
-	cfg           *config.Config
-	baseDir       string
-	mu            sync.RWMutex
-	reportsAPIURL string
+	repo             *db.SettingsRepo
+	auditRepo        *db.AuditRepo
+	cfg              *config.Config
+	baseDir          string
+	mu               sync.RWMutex
+	reportsAPIURL    string
+	docxContractsDir string
 }
 
 func NewServerSettingsService(ctx context.Context, repo *db.SettingsRepo, auditRepo *db.AuditRepo, cfg *config.Config, baseDir string) *ServerSettingsService {
-	s := &ServerSettingsService{repo: repo, auditRepo: auditRepo, cfg: cfg, baseDir: baseDir, reportsAPIURL: cfg.ReportsAPIURL}
+	s := &ServerSettingsService{repo: repo, auditRepo: auditRepo, cfg: cfg, baseDir: baseDir, reportsAPIURL: cfg.ReportsAPIURL, docxContractsDir: cfg.DocxContractsDir}
 	if v, err := repo.Get(ctx, "REPORTS_API_URL"); err == nil && v != "" {
 		s.reportsAPIURL = v
+	}
+	if v, err := repo.Get(ctx, "DOCX_CONTRACTS_DIR"); err == nil && v != "" {
+		s.docxContractsDir = v
 	}
 	return s
 }
@@ -53,30 +57,32 @@ func (s *ServerSettingsService) SetReportsAPIURL(ctx context.Context, v string) 
 
 // ReadOnlySnapshot — то, что показываем на странице без возможности правки.
 type ServerSettingsSnapshot struct {
-	AppEnv        string
-	HTTPPort      string
-	DBHost        string
-	DBPort        string
-	DBUser        string
-	DBPassword    string
-	DBName        string
-	DBSSLMode     string
-	SessionSecret string
-	ReportsAPIURL string
+	AppEnv           string
+	HTTPPort         string
+	DBHost           string
+	DBPort           string
+	DBUser           string
+	DBPassword       string
+	DBName           string
+	DBSSLMode        string
+	SessionSecret    string
+	ReportsAPIURL    string
+	DocxContractsDir string
 }
 
 func (s *ServerSettingsService) Snapshot() ServerSettingsSnapshot {
 	return ServerSettingsSnapshot{
-		AppEnv:        s.cfg.AppEnv,
-		HTTPPort:      s.cfg.HTTPPort,
-		DBHost:        s.cfg.DBHost,
-		DBPort:        s.cfg.DBPort,
-		DBUser:        s.cfg.DBUser,
-		DBPassword:    s.cfg.DBPassword,
-		DBName:        s.cfg.DBName,
-		DBSSLMode:     s.cfg.DBSSLMode,
-		SessionSecret: s.cfg.SessionSecret,
-		ReportsAPIURL: s.ReportsAPIURL(),
+		AppEnv:           s.cfg.AppEnv,
+		HTTPPort:         s.cfg.HTTPPort,
+		DBHost:           s.cfg.DBHost,
+		DBPort:           s.cfg.DBPort,
+		DBUser:           s.cfg.DBUser,
+		DBPassword:       s.cfg.DBPassword,
+		DBName:           s.cfg.DBName,
+		DBSSLMode:        s.cfg.DBSSLMode,
+		SessionSecret:    s.cfg.SessionSecret,
+		ReportsAPIURL:    s.ReportsAPIURL(),
+		DocxContractsDir: s.DocxContractsDir(),
 	}
 }
 
@@ -258,4 +264,24 @@ func (s *ServerSettingsService) ClearAuditNow(ctx context.Context) (int64, error
 	}
 	_ = s.repo.Set(ctx, "AUDIT_LAST_CLEAN_DATE", time.Now().Format("2006-01-02 15:04"))
 	return n, nil
+}
+
+func (s *ServerSettingsService) DocxContractsDir() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.docxContractsDir != "" {
+		return s.docxContractsDir
+	}
+	// fallback: папка, которую кладёт инсталлятор рядом с exe
+	return filepath.Join(s.baseDir, "templates_docx_contracts")
+}
+
+func (s *ServerSettingsService) SetDocxContractsDir(ctx context.Context, v string) error {
+	if err := s.repo.Set(ctx, "DOCX_CONTRACTS_DIR", v); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.docxContractsDir = v
+	s.mu.Unlock()
+	return nil
 }

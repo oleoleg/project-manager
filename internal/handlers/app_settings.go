@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/oleoleg/project-manager/internal/models"
 	"github.com/oleoleg/project-manager/internal/services"
@@ -181,4 +182,20 @@ func (h *ServerSettingsHandler) ClearAudit(w http.ResponseWriter, r *http.Reques
 	}
 
 	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape(msg), http.StatusSeeOther)
+}
+
+func (h *ServerSettingsHandler) SaveDocxContractsDir(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	v := strings.TrimSpace(r.FormValue("docx_contracts_dir"))
+	if err := h.svc.SetDocxContractsDir(r.Context(), v); err != nil {
+		log.Printf("save docx_contracts_dir: %v", err)
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Не удалось сохранить"), http.StatusSeeOther)
+		return
+	}
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityServerSettings, "docx_contracts_dir", map[string]any{
+			"value": v,
+		})
+	}
+	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape("Папка шаблонов договоров сохранена"), http.StatusSeeOther)
 }

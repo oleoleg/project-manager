@@ -295,8 +295,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	reportsClient := clients.NewReportsClient(serverSettingsSvc.ReportsAPIURL)
 	reportsSvc := services.NewReportsService(reportsClient)
 	budgetSvc := services.NewBudgetService(budgetRepo, reportsClient)
-	docxTemplatesDir := filepath.Join(baseDir, "templates_docx")
-	docSvc := services.NewDocumentService(docRepo, contractRepo, counterpartyRepo, docxTemplatesDir)
+	docSvc := services.NewDocumentService(docRepo, contractRepo, counterpartyRepo, serverSettingsSvc.DocxContractsDir)
 	auditSvc := services.NewAuditService(auditRepo)
 	apiAuthSvc := services.NewAPIAuthService(userRepo)
 
@@ -554,6 +553,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Post("/admin/server-settings/log/settings", serverSettingsH.SaveLogSettings)
 			r.Post("/admin/server-settings/audit/settings", serverSettingsH.SaveAuditSettings)
 			r.Post("/admin/server-settings/audit/clear", serverSettingsH.ClearAudit)
+			r.Post("/admin/server-settings/docx-contracts-dir", serverSettingsH.SaveDocxContractsDir)
 			r.Get("/admin/audit", auditH.Index)
 			r.Get("/admin/audit/export", auditH.ExportExcel)
 		})

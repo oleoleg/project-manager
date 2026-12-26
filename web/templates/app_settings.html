@@ -135,5 +135,21 @@
   </div>
 </div>
 
+<div class="collapsible">
+  <div class="collapsible-header"><h3>Шаблоны договоров</h3></div>
+  <div class="collapsible-body">
+    <form method="post" action="/admin/server-settings/docx-contracts-dir" class="form">
+      <label for="docx_contracts_dir">DOCX_CONTRACTS_DIR
+        <span class="hint">Абсолютный путь к папке с шаблонами договоров (.docx). Если пусто — используется папка по умолчанию рядом со службой: <code>templates_docx_contracts</code>. Применяется без перезапуска.</span>
+      </label>
+      <input type="text" id="docx_contracts_dir" name="docx_contracts_dir"
+             value="{{ .S.DocxContractsDir }}" placeholder="Например: D:\ProjectManager\templates_docx_contracts">
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 {{ template "layout_footer" . }}
 {{ end }}

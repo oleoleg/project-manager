@@ -26,7 +26,8 @@ type Config struct {
 	BootstrapAdminPassword string
 	BootstrapAdminFullName string
 
-	ReportsAPIURL string
+	ReportsAPIURL    string
+	DocxContractsDir string
 }
 
 // Load читает .env (если есть) и переменные окружения.
@@ -56,7 +57,8 @@ func Load() (*Config, error) {
 		BootstrapAdminPassword: getEnv("BOOTSTRAP_ADMIN_PASSWORD", ""),
 		BootstrapAdminFullName: getEnv("BOOTSTRAP_ADMIN_FULLNAME", "Администратор"),
 
-		ReportsAPIURL: getEnv("REPORTS_API_URL", "http://192.168.0.200:8005/reports/api/database"),
+		ReportsAPIURL:    getEnv("REPORTS_API_URL", "http://192.168.0.200:8005/reports/api/database"),
+		DocxContractsDir: getEnv("DOCX_CONTRACTS_DIR", ""),
 	}
 
 	if _, err := strconv.Atoi(cfg.HTTPPort); err != nil {
