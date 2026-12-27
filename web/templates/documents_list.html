@@ -47,7 +47,7 @@
             </button>
             <div class="dropdown-menu" id="lawyer-menu">
                 {{ if not .HasMainDoc }}
-                    <a class="dropdown-item" href="/contracts/{{ $c.ID }}/documents/new?type=main">📝 Создать основной договор из шаблона</a>
+                    <a class="dropdown-item" href="/contracts/{{ $c.ID }}/documents/new?type=main">📝 Создать основной договор</a>
                 {{ end }}
                 <a class="dropdown-item" href="/contracts/{{ $c.ID }}/documents/new?type=addendum">📝 Создать ДС</a>
             </div>

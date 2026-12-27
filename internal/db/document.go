@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -307,4 +308,134 @@ func (r *DocumentRepo) HasMainDocument(ctx context.Context, contractID string) (
 		SELECT EXISTS(SELECT 1 FROM contract_documents WHERE contract_id = $1 AND doc_type = 'main')
 	`, contractID).Scan(&exists)
 	return exists, err
+}
+
+// RecentDocumentEvent — строка «Ленты событий» (для дашборда юриста).
+type RecentDocumentEvent struct {
+	CreatedAt        time.Time
+	DocumentID       int64
+	ContractID       string
+	DocTitle         string
+	Stage            string
+	Note             string
+	AuthorName       string
+	VersionNum       int
+	ContractNumber   string
+	ContractDate     *time.Time
+	CounterpartyName string
+}
+
+// AttentionDocument — документ, требующий внимания юриста.
+type AttentionDocument struct {
+	DocumentID       int64
+	ContractID       string
+	DocTitle         string
+	Number           string
+	DocDate          *time.Time
+	CurrentStage     string
+	HolderInfo       string
+	UpdatedAt        time.Time
+	ContractNumber   string
+	ContractDate     *time.Time
+	CounterpartyName string
+}
+
+// DocumentsSummary — сводка по документам для юриста.
+type DocumentsSummary struct {
+	TotalDocs int
+	Draft     int
+	InReview  int
+	Rework    int
+	Signing   int
+	Signed    int
+}
+
+// ListRecentEvents — последние N записей истории документов (лента событий).
+func (r *DocumentRepo) ListRecentEvents(ctx context.Context, limit int) ([]RecentDocumentEvent, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT h.created_at, h.document_id, cd.contract_id,
+			COALESCE(cd.title, ''), h.stage, COALESCE(h.note, ''),
+			COALESCE(u.full_name, ''), COALESCE(v.version_num, 0),
+			COALESCE(c.contract_number, ''), c.contract_date,
+			COALESCE(cp.name, '')
+		FROM document_history h
+		JOIN contract_documents cd ON cd.id = h.document_id
+		LEFT JOIN contracts c ON c.id = cd.contract_id
+		LEFT JOIN counterparties cp ON cp.id = c.counterparty_id
+		LEFT JOIN users u ON u.id = h.created_by
+		LEFT JOIN document_versions v ON v.id = h.version_id
+		ORDER BY h.created_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list recent document events: %w", err)
+	}
+	defer rows.Close()
+
+	var res []RecentDocumentEvent
+	for rows.Next() {
+		var e RecentDocumentEvent
+		if err := rows.Scan(&e.CreatedAt, &e.DocumentID, &e.ContractID,
+			&e.DocTitle, &e.Stage, &e.Note, &e.AuthorName, &e.VersionNum,
+			&e.ContractNumber, &e.ContractDate, &e.CounterpartyName,
+		); err != nil {
+			return nil, err
+		}
+		res = append(res, e)
+	}
+	return res, rows.Err()
+}
+
+// ListAttentionDocuments — документы, требующие внимания юриста
+// (статусы rework, client_review, signing).
+func (r *DocumentRepo) ListAttentionDocuments(ctx context.Context, limit int) ([]AttentionDocument, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT d.id, d.contract_id, COALESCE(d.title, ''),
+			COALESCE(d.number, ''), d.doc_date,
+			d.current_stage, COALESCE(d.holder_info, ''), d.updated_at,
+			COALESCE(c.contract_number, ''), c.contract_date,
+			COALESCE(cp.name, '')
+		FROM contract_documents d
+		LEFT JOIN contracts c ON c.id = d.contract_id
+		LEFT JOIN counterparties cp ON cp.id = c.counterparty_id
+		WHERE d.current_stage <> 'signed'
+		ORDER BY d.updated_at ASC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list attention documents: %w", err)
+	}
+	defer rows.Close()
+
+	var res []AttentionDocument
+	for rows.Next() {
+		var d AttentionDocument
+		if err := rows.Scan(&d.DocumentID, &d.ContractID, &d.DocTitle, &d.Number, &d.DocDate,
+			&d.CurrentStage, &d.HolderInfo, &d.UpdatedAt,
+			&d.ContractNumber, &d.ContractDate, &d.CounterpartyName,
+		); err != nil {
+			return nil, err
+		}
+		res = append(res, d)
+	}
+	return res, rows.Err()
+}
+
+// ContractsSummary — сводка по статусам документов.
+func (r *DocumentRepo) ContractsSummary(ctx context.Context) (*DocumentsSummary, error) {
+	row := r.pool.QueryRow(ctx, `
+		SELECT
+			COUNT(*),
+			COUNT(*) FILTER (WHERE current_stage = 'draft'),
+			COUNT(*) FILTER (WHERE current_stage IN ('internal_review', 'client_review')),
+			COUNT(*) FILTER (WHERE current_stage = 'rework'),
+			COUNT(*) FILTER (WHERE current_stage = 'signing'),
+			COUNT(*) FILTER (WHERE current_stage = 'signed')
+		FROM contract_documents
+	`)
+	var s DocumentsSummary
+	if err := row.Scan(&s.TotalDocs, &s.Draft, &s.InReview, &s.Rework, &s.Signing, &s.Signed); err != nil {
+		return nil, fmt.Errorf("contracts summary: %w", err)
+	}
+	return &s, nil
 }

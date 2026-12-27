@@ -327,7 +327,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	reportsH := handlers.NewReportsHandler(reportsSvc, contractSvc, tmpl)
 	docH := handlers.NewDocumentHandler(docSvc, contractSvc, counterpartySvc, auditSvc, tmpl)
 	serverSettingsH := handlers.NewServerSettingsHandler(serverSettingsSvc, auditSvc, baseDir, tmpl)
-	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, actSvc, userSvc, counterpartySvc, auditSvc, tmpl)
+	dashH := handlers.NewDashboardHandler(contractSvc, stageSvc, budgetSvc, actSvc, userSvc, counterpartySvc, docSvc, auditSvc, tmpl)
 	auditH := handlers.NewAuditHandler(auditSvc, userSvc, contractSvc, tmpl)
 	apiAuthH := handlers.NewAPIAuthHandler(apiAuthSvc)
 	counterpartyAPIH := handlers.NewCounterpartyAPIHandler(counterpartySvc)

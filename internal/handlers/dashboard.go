@@ -22,11 +22,12 @@ type DashboardHandler struct {
 	actSvc      *services.ActService
 	userSvc     *services.UserService
 	cpSvc       *services.CounterpartyService
+	docSvc      *services.DocumentService
 	auditSvc    *services.AuditService
 	tmpl        *template.Template
 }
 
-func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, actSvc *services.ActService, userSvc *services.UserService, cpSvc *services.CounterpartyService, auditSvc *services.AuditService, tmpl *template.Template) *DashboardHandler {
+func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *services.StageService, budgetSvc *services.BudgetService, actSvc *services.ActService, userSvc *services.UserService, cpSvc *services.CounterpartyService, docSvc *services.DocumentService, auditSvc *services.AuditService, tmpl *template.Template) *DashboardHandler {
 	return &DashboardHandler{
 		contractSvc: contractSvc,
 		stageSvc:    stageSvc,
@@ -34,6 +35,7 @@ func NewDashboardHandler(contractSvc *services.ContractService, stageSvc *servic
 		actSvc:      actSvc,
 		userSvc:     userSvc,
 		cpSvc:       cpSvc,
+		docSvc:      docSvc,
 		auditSvc:    auditSvc,
 		tmpl:        tmpl,
 	}
@@ -127,6 +129,28 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		return ""
+	}
+
+	docStages := models.GetDocStages()
+	data["DocStageName"] = func(code string) string {
+		for _, s := range docStages {
+			if s.Code == code {
+				return s.Name
+			}
+		}
+		return code
+	}
+
+	now := time.Now()
+	data["DaysAgo"] = func(t time.Time) int {
+		if t.IsZero() {
+			return 0
+		}
+		d := int(now.Sub(t).Hours() / 24)
+		if d < 0 {
+			d = 0
+		}
+		return d
 	}
 
 	// 7. СБОР ДАННЫХ ДЛЯ ВИДЖЕТОВ (строго по карте)
@@ -413,6 +437,34 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 		}
 		data["AuditRecent"] = recent
 	}
+
+	// 15. Лента событий (юрист)
+	if widgetMap["lawyer_doc_flow_events"] {
+		events, err := h.docSvc.GetRecentDocumentEvents(r.Context(), 15)
+		if err != nil {
+			log.Printf("dashboard: lawyer events: %v", err)
+		}
+		data["LawyerEvents"] = events
+	}
+
+	// 16. Требуют внимания (юрист)
+	if widgetMap["lawyer_attention"] {
+		docs, err := h.docSvc.GetAttentionDocuments(r.Context(), 20)
+		if err != nil {
+			log.Printf("dashboard: lawyer attention: %v", err)
+		}
+		data["LawyerAttention"] = docs
+	}
+
+	// 17. Сводка по договорам (юрист)
+	if widgetMap["lawyer_docs_summary"] {
+		summary, err := h.docSvc.GetContractsSummary(r.Context())
+		if err != nil {
+			log.Printf("dashboard: lawyer summary: %v", err)
+		}
+		data["LawyerSummary"] = summary
+	}
+
 	// ... остальные виджеты по аналогии ...
 
 	RenderTemplate(w, h.tmpl, "dashboard.html", data)

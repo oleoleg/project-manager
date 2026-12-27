@@ -1,0 +1,21 @@
+{{ define "dashboard_lawyer_docs_summary" }}
+<div class="dashboard-widget" data-category="lawyer">
+    <div class="widget-header">
+        <h3>📊 Сводка по договорам. Юрист</h3>
+    </div>
+    <div class="widget-body">
+        {{ with .LawyerSummary }}
+        <div class="totals" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));">
+            <div class="total-card"><span>Всего документов</span><strong>{{ .TotalDocs }}</strong></div>
+            <div class="total-card"><span>Черновики</span><strong>{{ .Draft }}</strong></div>
+            <div class="total-card"><span>На согласовании</span><strong>{{ .InReview }}</strong></div>
+            <div class="total-card"><span>На доработке</span><strong>{{ .Rework }}</strong></div>
+            <div class="total-card"><span>На подписании</span><strong>{{ .Signing }}</strong></div>
+            <div class="total-card"><span>Подписано</span><strong>{{ .Signed }}</strong></div>
+        </div>
+        {{ else }}
+            <p class="muted">Данных пока нет.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

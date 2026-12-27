@@ -29,6 +29,12 @@
             {{ template "dashboard_quick_links" $data }}
         {{ else if eq . "admin_last_changes" }}
             {{ template "dashboard_admin_last_changes" $data }}
+        {{ else if eq . "lawyer_doc_flow_events" }}
+            {{ template "dashboard_lawyer_events_feed" $data }}
+        {{ else if eq . "lawyer_attention" }}
+            {{ template "dashboard_lawyer_attention" $data }}
+        {{ else if eq . "lawyer_docs_summary" }}
+            {{ template "dashboard_lawyer_docs_summary" $data }}
         {{ end }}
     {{ end }}
 {{ end }}

@@ -206,7 +206,7 @@ func MoveDirOnUNC(projectURL, oldRelDir, newRelDir string) error {
 	return nil
 }
 
-// GenerateDocxFromTemplate формирует .docx из шаблона и вешает Read-Only.
+// GenerateDocxFromTemplate формирует .docx из шаблона.
 func GenerateDocxFromTemplate(templatePath, destFullPath string, replacements map[string]string) error {
 	r, err := zip.OpenReader(templatePath)
 	if err != nil {
@@ -1351,4 +1351,19 @@ func replaceFolderPrefix(rel, oldFolder, newFolder string) string {
 		return filepath.ToSlash(newPrefix) + tail
 	}
 	return rel
+}
+
+// GetRecentDocumentEvents возвращает последние N событий из истории документов.
+func (s *DocumentService) GetRecentDocumentEvents(ctx context.Context, limit int) ([]db.RecentDocumentEvent, error) {
+	return s.repo.ListRecentEvents(ctx, limit)
+}
+
+// GetAttentionDocuments возвращает документы, требующие внимания юриста.
+func (s *DocumentService) GetAttentionDocuments(ctx context.Context, limit int) ([]db.AttentionDocument, error) {
+	return s.repo.ListAttentionDocuments(ctx, limit)
+}
+
+// GetContractsSummary возвращает сводку по документам для юриста.
+func (s *DocumentService) GetContractsSummary(ctx context.Context) (*db.DocumentsSummary, error) {
+	return s.repo.ContractsSummary(ctx)
 }

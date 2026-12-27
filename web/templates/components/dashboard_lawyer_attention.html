@@ -1,0 +1,49 @@
+{{ define "dashboard_lawyer_attention" }}
+<div class="dashboard-widget" data-category="lawyer">
+    <div class="widget-header">
+        <h3>⚠️ Требуют внимания. Юрист</h3>
+    </div>
+    <div class="widget-body">
+        {{ if .LawyerAttention }}
+        <table class="data-table compact-table" style="font-size:13px; width:100%;">
+            <thead>
+                <tr><th>Документ</th><th>Договор</th><th>Этап</th><th>У кого</th><th>Обновлён</th></tr>
+            </thead>
+            <tbody>
+            {{ range .LawyerAttention }}
+                <tr>
+                    <td>
+                        <a href="/contracts/{{ .ContractID }}/documents/{{ .DocumentID }}">
+                            <strong>
+                                {{ if .Number }}№ {{ .Number }}{{ end }}
+                                {{ if .DocDate }} от {{ .DocDate.Format "02.01.2006" }}{{ end }}
+                                {{ if or .Number .DocDate }} — {{ end }}
+                                {{ .DocTitle }}
+                            </strong>
+                        </a>
+                    </td>
+                    <td>
+                        <a href="/contracts/{{ .ContractID }}"
+                           title="№ {{ .ContractNumber }}{{ if .ContractDate }} от {{ .ContractDate.Format "02.01.2006" }}{{ end }}{{ if .CounterpartyName }} · {{ .CounterpartyName }}{{ end }}">
+                            {{ .ContractID }}
+                        </a>
+                    </td>
+                    <td>
+                        <span class="tag {{ if eq .CurrentStage "signed" }}tag-status-3{{ else if eq .CurrentStage "rework" }}tag-status-4{{ else }}tag-status-1{{ end }}">
+                            {{ call $.DocStageName .CurrentStage }}
+                        </span>
+                    </td>
+                    <td>{{ if .HolderInfo }}{{ .HolderInfo }}{{ else }}—{{ end }}</td>
+                    <td title="{{ call $.DaysAgo .UpdatedAt }} дн. назад">
+                        {{ .UpdatedAt.Format "02.01.2006 15:04" }}
+                    </td>
+                </tr>
+            {{ end }}
+            </tbody>
+        </table>
+        {{ else }}
+            <p class="muted">Нет документов, требующих внимания.</p>
+        {{ end }}
+    </div>
+</div>
+{{ end }}
