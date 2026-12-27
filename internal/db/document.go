@@ -252,13 +252,13 @@ func (r *DocumentRepo) DeleteDocument(ctx context.Context, docID int64) error {
 	return err
 }
 
-// UpdateDocument обновляет метаданные карточки документа (тип, номер, название, местонахождение).
+// UpdateDocument обновляет метаданные карточки документа (тип, номер, дата, название, местонахождение).
 func (r *DocumentRepo) UpdateDocument(ctx context.Context, d *models.ContractDocument) error {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE contract_documents
-		SET number = $2, doc_date = $3, title = $4, holder_info = $5, updated_at = NOW()
+		SET doc_type = $2, number = $3, doc_date = $4, title = $5, holder_info = $6, updated_at = NOW()
 		WHERE id = $1
-	`, d.ID, d.Number, d.DocDate, d.Title, d.HolderInfo)
+	`, d.ID, d.DocType, d.Number, d.DocDate, d.Title, d.HolderInfo)
 	if err != nil {
 		return fmt.Errorf("update contract document: %w", err)
 	}

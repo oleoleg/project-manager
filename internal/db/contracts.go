@@ -159,6 +159,22 @@ func (r *ContractRepo) Update(ctx context.Context, c *models.Contract) error {
 	return nil
 }
 
+// UpdateNumberDate обновляет номер и дату договора (для документа оборота).
+func (r *ContractRepo) UpdateNumberDate(ctx context.Context, contractID, number string, date *time.Time) error {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE contracts
+		SET contract_number = $2, contract_date = $3, updated_at = NOW()
+		WHERE id = $1
+	`, contractID, number, date)
+	if err != nil {
+		return fmt.Errorf("update contract number/date: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrContractNotFound
+	}
+	return nil
+}
+
 func (r *ContractRepo) Delete(ctx context.Context, id string) error {
 	tag, err := r.pool.Exec(ctx, `DELETE FROM contracts WHERE id = $1`, id)
 	if err != nil {

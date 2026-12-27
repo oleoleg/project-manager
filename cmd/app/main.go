@@ -452,6 +452,27 @@ func startHTTPServer(stopCh <-chan struct{}) {
 		r.Group(func(r chi.Router) {
 			r.Use(func(next http.Handler) http.Handler {
 				return mw.RequireContractOwnerOrRoles(
+					[]string{"lawyer", "admin", "rp_chief", "director"},
+					ownerCheck,
+				)(next)
+			})
+
+			r.Get("/contracts/{id}/documents/new", docH.New)
+			r.Post("/contracts/{id}/documents", docH.CreateDocument)
+			r.Get("/contracts/{id}/documents/{docID}/edit", docH.Edit)
+			r.Post("/contracts/{id}/documents/{docID}", docH.Update)
+			r.Post("/contracts/{id}/documents/{docID}/delete", docH.DeleteDocument)
+
+			r.Post("/contracts/{id}/documents/{docID}/versions", docH.UploadVersion)
+			r.Post("/contracts/{id}/documents/{docID}/versions/{verID}/delete", docH.DeleteVersion)
+			r.Post("/contracts/{id}/documents/{docID}/generate", docH.GenerateFromTemplate)
+			r.Post("/contracts/{id}/documents/{docID}/history", docH.AddHistory)
+			r.Post("/contracts/{id}/documents/{docID}/versions/{verID}/attachments", docH.UploadAttachments)
+		})
+
+		r.Group(func(r chi.Router) {
+			r.Use(func(next http.Handler) http.Handler {
+				return mw.RequireContractOwnerOrRoles(
 					[]string{"admin", "rp_chief", "director"},
 					ownerCheck,
 				)(next)
@@ -501,18 +522,6 @@ func startHTTPServer(stopCh <-chan struct{}) {
 
 			r.Get("/contracts/{id}/budget/export-all", budgetH.ExportBudgetExcel)
 			r.Post("/contracts/{id}/budget/fact/import", budgetH.ImportFactExcel)
-
-			r.Get("/contracts/{id}/documents/new", docH.New)
-			r.Post("/contracts/{id}/documents", docH.CreateDocument)
-			r.Get("/contracts/{id}/documents/{docID}/edit", docH.Edit)
-			r.Post("/contracts/{id}/documents/{docID}", docH.Update)
-			r.Post("/contracts/{id}/documents/{docID}/delete", docH.DeleteDocument)
-
-			r.Post("/contracts/{id}/documents/{docID}/versions", docH.UploadVersion)
-			r.Post("/contracts/{id}/documents/{docID}/versions/{verID}/delete", docH.DeleteVersion)
-			r.Post("/contracts/{id}/documents/{docID}/generate", docH.GenerateFromTemplate)
-			r.Post("/contracts/{id}/documents/{docID}/history", docH.AddHistory)
-			r.Post("/contracts/{id}/documents/{docID}/versions/{verID}/attachments", docH.UploadAttachments)
 
 		})
 

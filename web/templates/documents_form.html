@@ -34,11 +34,27 @@
 
     <input type="hidden" name="doc_type" value="{{ $doc.DocType }}">
 
-    {{ if $isMain }}
+   {{ if $isMain }}
         <input type="hidden" name="title" value="Основной договор">
+
+        <h3 class="form-section-title">1. Реквизиты основного договора</h3>
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <label style="flex:1 1 200px;">
+                Номер договора
+                <input type="text" name="number"
+                    value="{{ if $doc.Number }}{{ $doc.Number }}{{ else }}{{ $c.ContractNumber }}{{ end }}"
+                    placeholder="Например: 123/2026">
+            </label>
+            <label style="flex:1 1 200px;">
+                Дата договора
+                <input type="date" name="doc_date"
+                    value="{{ if $doc.DocDate }}{{ $doc.DocDate.Format "2006-01-02" }}{{ else if $c.ContractDate }}{{ $c.ContractDate.Format "2006-01-02" }}{{ end }}">
+            </label>
+        </div>
+
         <div class="info-box" style="margin-bottom: 4px;">
-            Номер и дата основного договора подставляются в имена файлов автоматически из карточки договора
-            ({{ if $c.ContractNumber }}№ {{ $c.ContractNumber }}{{ else }}номер пока не присвоен{{ end }}{{ if $c.ContractDate }} от {{ $c.ContractDate.Format "02.01.2006" }}{{ end }}).
+            Номер и дата основного договора подставляются в имена файлов автоматически.
+            После сохранения файлы версий будут переименованы (архивные версии не трогаем).
         </div>
     {{ else }}
         <h3 class="form-section-title">1. Реквизиты доп. соглашения</h3>
@@ -60,7 +76,7 @@
     {{ end }}
 
     {{ if .IsNew }}
-    <h3 class="form-section-title">{{ if $isMain }}1{{ else }}2{{ end }}. Файл первой версии (v1)</h3>
+    <h3 class="form-section-title">{{ if $isMain }}2{{ else }}2{{ end }}. Файл первой версии (v1)</h3>
     <label>
         Загрузить готовый файл (PDF / Word)
         <input type="file" name="file" accept=".pdf,.doc,.docx">
@@ -83,7 +99,7 @@
         <input type="text" name="comment" placeholder="Например: Первичный проект">
     </label>
 
-    <h3 class="form-section-title">{{ if $isMain }}2{{ else }}3{{ end }}. Начальный этап согласования / отправки</h3>
+    <h3 class="form-section-title">{{ if $isMain }}3{{ else }}3{{ end }}. Начальный этап согласования / отправки</h3>
     <label>
         Этап согласования
         <select name="stage" class="js-stage-select" style="padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);">
@@ -116,6 +132,11 @@
     <label>
         Примечание к отправке
         <input type="text" name="note" placeholder="Например: Отправлено на согласование по эл. почте">
+    </label>
+
+    <label class="checkbox-row">
+        <input type="checkbox" name="copy_attachments" checked>
+        Копировать приложения из предыдущей версии
     </label>
     {{ else }}
     <label>

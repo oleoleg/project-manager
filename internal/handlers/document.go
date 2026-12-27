@@ -57,6 +57,7 @@ func (h *DocumentHandler) Index(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	users, _ := h.contractSvc.ListActiveUsers(r.Context())
+	dir := h.docSvc.TemplatesDir()
 
 	data := ContractBaseData(r, "Документы договора "+c.ID, c, h.cpSvc)
 	data["CanEdit"] = CanEditContract(r, c)
@@ -73,6 +74,7 @@ func (h *DocumentHandler) Index(w http.ResponseWriter, r *http.Request) {
 	data["DocTypeName"] = func(code string) string { return findRefItemName(models.GetDocTypes(), code) }
 	data["DocStageName"] = func(code string) string { return findRefItemName(models.GetDocStages(), code) }
 	data["DocFormName"] = func(code string) string { return findRefItemName(models.GetDocForms(), code) }
+	data["DocxTemplatesDir"] = dir
 
 	RenderTemplate(w, h.tmpl, "documents_list.html", data)
 }
@@ -107,6 +109,7 @@ func (h *DocumentHandler) Show(w http.ResponseWriter, r *http.Request) {
 	}
 
 	users, _ := h.contractSvc.ListActiveUsers(r.Context())
+	dir := h.docSvc.TemplatesDir()
 
 	var latestVer *models.DocumentVersion
 	if len(doc.Versions) > 0 {
@@ -128,6 +131,7 @@ func (h *DocumentHandler) Show(w http.ResponseWriter, r *http.Request) {
 	data["DocTypeName"] = func(code string) string { return findRefItemName(models.GetDocTypes(), code) }
 	data["DocStageName"] = func(code string) string { return findRefItemName(models.GetDocStages(), code) }
 	data["DocFormName"] = func(code string) string { return findRefItemName(models.GetDocForms(), code) }
+	data["DocxTemplatesDir"] = dir
 
 	RenderTemplate(w, h.tmpl, "documents_show.html", data)
 }
@@ -173,16 +177,24 @@ func (h *DocumentHandler) CreateDocument(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// Для основного договора синхронизируем номер/дату в карточке договора
+	if doc.DocType == "main" && (doc.Number != "" || doc.DocDate != nil) {
+		if err := h.contractSvc.UpdateNumberDate(r.Context(), c.ID, doc.Number, doc.DocDate); err != nil {
+			log.Printf("create doc: update contract number/date: %v", err)
+		}
+	}
+
 	uid := currentUserID(r)
 	var createdVerID *int64
 
 	// 1. Либо загружен файл, либо выбран шаблон Word
 	file, header, fileErr := r.FormFile("file")
+	copyAtt := r.FormValue("copy_attachments") == "on"
 	if fileErr == nil && header != nil && header.Filename != "" {
 		defer file.Close()
-		_, _ = h.docSvc.UploadVersion(r.Context(), contractID, doc.ID, header.Filename, file, formType, r.FormValue("comment"), uid)
+		_, _ = h.docSvc.UploadVersion(r.Context(), contractID, doc.ID, header.Filename, file, formType, r.FormValue("comment"), copyAtt, uid)
 	} else if tplName := strings.TrimSpace(r.FormValue("template_name")); tplName != "" {
-		_, _ = h.docSvc.GenerateFromTemplate(r.Context(), contractID, doc.ID, tplName, uid)
+		_, _ = h.docSvc.GenerateFromTemplate(r.Context(), contractID, doc.ID, tplName, copyAtt, uid)
 	}
 
 	// Получаем ID созданной v1 (если файл был создан), чтобы привязать к стартовой отметке
@@ -467,7 +479,7 @@ func (h *DocumentHandler) UploadVersion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer file.Close()
-
+	copyAtt := r.FormValue("copy_attachments") == "on"
 	verNum, err := h.docSvc.UploadVersion(
 		r.Context(),
 		contractID,
@@ -476,6 +488,7 @@ func (h *DocumentHandler) UploadVersion(w http.ResponseWriter, r *http.Request) 
 		file,
 		r.FormValue("form_type"),
 		r.FormValue("comment"),
+		copyAtt,
 		currentUserID(r),
 	)
 	if err != nil {
@@ -507,11 +520,13 @@ func (h *DocumentHandler) GenerateFromTemplate(w http.ResponseWriter, r *http.Re
 	}
 
 	_ = r.ParseForm()
+	copyAtt := r.FormValue("copy_attachments") == "on"
 	verNum, err := h.docSvc.GenerateFromTemplate(
 		r.Context(),
 		contractID,
 		docID,
 		r.FormValue("template_name"),
+		copyAtt,
 		currentUserID(r),
 	)
 	if err != nil {

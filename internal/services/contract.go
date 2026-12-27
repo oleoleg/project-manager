@@ -612,3 +612,7 @@ func (s *ContractService) GetBudgetStatusByResponsible(ctx context.Context, user
 func (s *ContractService) ListForAPI(ctx context.Context, f db.ContractFilter, updatedSince *time.Time, limit, offset int) ([]models.Contract, int, error) {
 	return s.repo.ListForAPI(ctx, f, updatedSince, limit, offset)
 }
+
+func (s *ContractService) UpdateNumberDate(ctx context.Context, contractID, number string, date *time.Time) error {
+	return s.repo.UpdateNumberDate(ctx, contractID, number, date)
+}

@@ -603,6 +603,10 @@ th .th-sub {
     display: none !important;
 }
 
+.hidden {
+    display: none !important;
+}
+
 .modal {
     background: var(--surface);
     border-radius: 10px;
@@ -775,3 +779,35 @@ html[data-theme="dark"] .tag-status-2 { background: #1a2f4a; color: #a9c7f0; }
 html[data-theme="dark"] .tag-status-3 { background: #1f3d2a; color: #9fe0b3; }
 html[data-theme="dark"] .tag-status-4 { background: #3a2027; color: #ff9aa5; }
 html[data-theme="dark"] .tag-status-5 { background: #2f3542; color: #6b7688; }
+
+
+/* Выпадающий список */
+.dropdown { position: relative; display: inline-block; }
+.dropdown-menu {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    min-width: 240px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-lg);
+    z-index: 1000;
+    overflow: hidden;
+}
+.dropdown.open .dropdown-menu { display: block; }
+.dropdown-item {
+    display: block;
+    width: 100%;
+    padding: 10px 14px;
+    text-align: left;
+    background: none;
+    border: none;
+    color: var(--text);
+    font-size: 14px;
+    font-family: inherit;
+    cursor: pointer;
+    text-decoration: none;
+}
+.dropdown-item:hover { background: var(--surface-soft); }

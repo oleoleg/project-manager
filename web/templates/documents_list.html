@@ -1,7 +1,7 @@
 {{ define "documents_list.html" }}
 {{ template "layout_header" . }}
 
-{{ $c := .Contract }} 
+{{ $c := .Contract }}
 
 <div class="page-header">
     <div class="contract-title">
@@ -23,7 +23,7 @@
         </p>
         <div class="breadcrumb" style="margin-bottom: 16px;">
             <a href="/contracts/{{ $c.ID }}">Договор {{ $c.ID }}</a>
-            &rarr; <a href="/contracts/{{ $c.ID }}/stages">Этапы</a> 
+            &rarr; <a href="/contracts/{{ $c.ID }}/stages">Этапы</a>
             &rarr; <a href="/contracts/{{ $c.ID }}/budget">ФинПлан</a>
             &rarr; <a href="/contracts/{{ $c.ID }}/budget/fact">ФинФакт</a>
             &rarr; <a href="/contracts/{{ $c.ID }}/budget/compare">Сравнение</a>
@@ -37,16 +37,32 @@
         {{ if $c.ProjectURL }}
             <a href="pm-agent://open?path={{ $c.ProjectURL | urlquery }}\2) Договор" class="btn btn-sm" title="Открыть папку проекта в проводнике">📁 Открыть папку</a>
         {{ end }}
+        {{ if .DocxTemplatesDir }}
+            <a href="pm-agent://open?path={{ .DocxTemplatesDir | urlquery }}" class="btn btn-sm" title="Открыть папку с шаблонами договоров">📂 Шаблоны договоров</a>
+        {{ end }}
         {{ if .CanEdit }}
             {{ if not .HasMainDoc }}
                 <a href="/contracts/{{ $c.ID }}/documents/new?type=main" class="btn btn-sm btn-primary">+ Основной договор</a>
             {{ end }}
             <a href="/contracts/{{ $c.ID }}/documents/new?type=addendum" class="btn btn-sm btn-primary">+ Доп. соглашение (ДС)</a>
         {{ end }}
+
+        <div class="dropdown lawyer-dropdown">
+            <button type="button" class="btn btn-sm btn-primary dropdown-toggle js-lawyer-toggle">
+                ⚖️ Кейсы юриста ▾
+            </button>
+            <div class="dropdown-menu" id="lawyer-menu">
+                {{ if not .HasMainDoc }}
+                    <a class="dropdown-item" href="/contracts/{{ $c.ID }}/documents/new?type=main">📝 Создать основной договор из шаблона</a>
+                {{ end }}
+                <a class="dropdown-item" href="/contracts/{{ $c.ID }}/documents/new?type=addendum">📝 Создать ДС</a>
+                <a class="dropdown-item" href="/contracts/{{ $c.ID }}/documents/new?type=addendum">📤 Загрузить документ на сервер</a>
+            </div>
+        </div>
     </div>
-    
+
 </div>
- 
+
 
 {{ if .Flash }}<div class="flash">{{ .Flash }}</div>{{ end }}
 {{ if .Error }}<div class="error">{{ .Error }}</div>{{ end }}
@@ -114,7 +130,6 @@
         </tbody>
     </table>
 {{ end }}
-
 
 <script src="/static/js/documents.js"></script>
 

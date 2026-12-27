@@ -19,9 +19,38 @@
     </div>
     <div class="actions">
         <a href="{{ $base }}/documents" class="btn btn-sm">← К списку документов</a>
-        {{ if .CanEdit }}
-            <a href="{{ $base }}/documents/{{ $doc.ID }}/edit" class="btn btn-sm">Редактировать название</a>
+        {{ if .DocxTemplatesDir }}
+            <a href="pm-agent://open?path={{ .DocxTemplatesDir | urlquery }}" class="btn btn-sm" title="Открыть папку с шаблонами договоров">📂 Шаблоны договоров</a>
         {{ end }}
+
+        <div class="dropdown lawyer-dropdown">
+            <button type="button" class="btn btn-sm dropdown-toggle js-lawyer-toggle">
+                ⚖️ Кейсы юриста ▾
+            </button>
+            <div class="dropdown-menu" id="lawyer-menu">
+                {{ if .CanEdit }}
+                <a class="dropdown-item" href="{{ $base }}/documents/{{ $doc.ID }}/edit">✏️ Редактировать реквизиты</a>
+                {{ end }}
+                <button type="button" class="dropdown-item" data-open-modal="modal-stage">🔄 Этап согласования</button>
+                <button type="button" class="dropdown-item" data-open-modal="modal-send">📤 Отправить контрагенту</button>
+                <button type="button" class="dropdown-item" data-open-modal="modal-upload">📄 Загрузить версию</button>
+                {{ if .DocxTemplates }}
+                <button type="button" class="dropdown-item" data-open-modal="modal-generate">📝 Сформировать из шаблона</button>
+                {{ end }}
+                {{ if .CanEdit }}
+                <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/history" style="margin:0;" onsubmit="return confirm('Подписать документ? Текущая версия будет отмечена как «Подписан», файл будет скопирован в корень документа, старые версии уйдут в Архив.');">
+                    {{ if .LatestVersion }}
+                        <input type="hidden" name="version_id" value="{{ .LatestVersion.ID }}">
+                    {{ end }}
+                    <input type="hidden" name="stage" value="signed">
+                    <input type="hidden" name="form_type" value="{{ $doc.CurrentForm }}">
+                    <input type="hidden" name="recipient_info" value="">
+                    <input type="hidden" name="note" value="">
+                    <button type="submit" class="dropdown-item">✅ Подписать документ</button>
+                </form>
+                {{ end }}
+            </div>
+        </div>
     </div>
 </div>
 
@@ -64,100 +93,6 @@
         <strong>{{ if $doc.HolderInfo }}{{ $doc.HolderInfo }}{{ else }}—{{ end }}</strong>
     </div>
 </div>
-
-{{ if .CanEdit }}
-<!-- Блок действий с крайней версией (2 колонки) -->
-<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap:20px; margin-bottom:20px;">
-
-    <!-- 1. Этап согласования (только для крайней версии) -->
-    <div class="collapsible" style="margin-bottom:0;">
-        <div class="collapsible-header">
-            <h3>1. Этап согласования {{ if .LatestVersion }}(для версии v{{ .LatestVersion.VersionNum }}){{ end }}</h3>
-        </div>
-        <div class="collapsible-body">
-            <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/history" class="form" style="box-shadow:none; padding:0;">
-                {{ if .LatestVersion }}
-                    <input type="hidden" name="version_id" value="{{ .LatestVersion.ID }}">
-                {{ end }}
-                <label>
-                    Этап согласования
-                    <select name="stage" class="js-stage-select" required style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
-                        {{ range .DocStages }}
-                            <option value="{{ .Code }}" {{ if eq $doc.CurrentStage .Code }}selected{{ end }}>{{ .Name }}</option>
-                        {{ end }}
-                    </select>
-                </label>
-                <label>
-                    Вид документа
-                    <select name="form_type" required style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
-                        {{ range .DocForms }}
-                            <option value="{{ .Code }}" {{ if eq $doc.CurrentForm .Code }}selected{{ end }}>{{ .Name }}</option>
-                        {{ end }}
-                    </select>
-                </label>
-                <label class="js-holder-wrap" {{ if eq $doc.CurrentStage "signed" }}style="display:none;"{{ end }}>
-                    У кого на рассмотрении
-                    <input type="text" name="recipient_info" class="js-holder-input" list="users-stage-{{ $doc.ID }}" value="{{ $doc.HolderInfo }}" placeholder="Например: Юрист Иванов / Заказчик" {{ if ne $doc.CurrentStage "signed" }}required{{ end }}>
-                    <datalist id="users-stage-{{ $doc.ID }}">
-                        <option value="Контрагент (Заказчик)">
-                        <option value="Юридический отдел">
-                        <option value="Бухгалтерия">
-                        <option value="Директор на подпись">
-                        {{ range .ActiveUsers }}<option value="{{ .FullName }}">{{ end }}
-                    </datalist>
-                </label>
-                <label>
-                    Результат / Комментарий
-                    <input type="text" name="note" placeholder="Например: Согласовано с замечаниями по срокам">
-                </label>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">Обновить этап</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- 2. Информация об отправке (по умолчанию привязана к крайней версии) -->
-    <div class="collapsible" style="margin-bottom:0;">
-        <div class="collapsible-header">
-            <h3>2. Записать отправку документа</h3>
-        </div>
-        <div class="collapsible-body">
-            <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/history" class="form" style="box-shadow:none; padding:0;">
-                <input type="hidden" name="stage" value="client_review">
-                <label>
-                    Отправляемая версия (по умолчанию крайняя)
-                    <select name="version_id" style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
-                        {{ range $idx, $v := $doc.Versions }}
-                            <option value="{{ $v.ID }}" {{ if eq $idx 0 }}selected{{ end }}>v{{ $v.VersionNum }} — {{ $v.FileName }}</option>
-                        {{ end }}
-                        <option value="">Без привязки к файлу</option>
-                    </select>
-                </label>
-                <label>
-                    Способ / Вид отправки
-                    <select name="form_type" required style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
-                        {{ range .DocForms }}
-                            <option value="{{ .Code }}">{{ .Name }}</option>
-                        {{ end }}
-                    </select>
-                </label>
-                <label>
-                    Кому отправлено *
-                    <input type="text" name="recipient_info" placeholder="Например: Контрагент (Иванов И.И.)" required>
-                </label>
-                <label>
-                    Детали отправки (трек-номер, пакет ЭДО, эл. почта)
-                    <input type="text" name="note" placeholder="Например: Отправлено в Диадок / Курьер СДЭК №12345">
-                </label>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">Зафиксировать отправку</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-{{ end }}
 
 <!-- Все версии файлов на сервере -->
 <div class="collapsible">
@@ -230,40 +165,8 @@
                 {{ end }}
             </tbody>
         </table>
-
         {{ else }}
             <p class="muted" style="margin-bottom:14px;">Файлы ещё не загружены.</p>
-        {{ end }}
-
-        {{ if .CanEdit }}
-        <div style="display:flex; flex-wrap:wrap; gap:16px; border-top:1px solid var(--border-soft); padding-top:14px;">
-            <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/versions" enctype="multipart/form-data" style="flex:1 1 360px; display:flex; flex-direction:column; gap:8px;">
-                <strong>Загрузить новую версию файла (PDF / Word)</strong>
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <input type="file" name="file" accept=".pdf,.doc,.docx" required style="flex:1;">
-                    <select name="form_type" style="padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
-                        {{ range .DocForms }}<option value="{{ .Code }}">{{ .Name }}</option>{{ end }}
-                    </select>
-                </div>
-                <div style="display:flex; gap:8px;">
-                    <input type="text" name="comment" placeholder="Комментарий к новой версии" style="flex:1; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
-                    <button type="submit" class="btn btn-sm btn-primary">Загрузить версию</button>
-                </div>
-            </form>
-
-            {{ if .DocxTemplates }}
-            <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/generate" style="flex:1 1 300px; display:flex; flex-direction:column; gap:8px;">
-                <strong>Сформировать новую версию из шаблона Word</strong>
-                <div style="display:flex; gap:8px;">
-                    <select name="template_name" required style="flex:1; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
-                        <option value="">— Выберите шаблон —</option>
-                        {{ range .DocxTemplates }}<option value="{{ . }}">{{ . }}</option>{{ end }}
-                    </select>
-                    <button type="submit" class="btn btn-sm">Сформировать .docx</button>
-                </div>
-            </form>
-            {{ end }}
-        </div>
         {{ end }}
     </div>
 </div>
@@ -337,14 +240,153 @@
 </div>
 {{ end }}
 
-<script>
-document.addEventListener('click', function (e) {
-    const btn = e.target.closest('.js-open-doc-file');
-    if (!btn) return;
-    const p = btn.getAttribute('data-path');
-    if (p) window.location.href = 'pm-agent://open?path=' + encodeURIComponent(p);
-});
-</script>
+<!-- Модалка: этап согласования -->
+<div class="modal-backdrop" id="modal-stage" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h3>Этап согласования {{ if .LatestVersion }}(v{{ .LatestVersion.VersionNum }}){{ end }}</h3>
+            <button type="button" class="modal-close" data-close-modal>×</button>
+        </div>
+        <div class="modal-body">
+            <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/history" class="form" style="box-shadow:none; padding:0;">
+                {{ if .LatestVersion }}
+                    <input type="hidden" name="version_id" value="{{ .LatestVersion.ID }}">
+                {{ end }}
+                <label>Этап согласования
+                    <select name="stage" class="js-stage-select" required style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
+                        {{ range .DocStages }}
+                            <option value="{{ .Code }}" {{ if eq $doc.CurrentStage .Code }}selected{{ end }}>{{ .Name }}</option>
+                        {{ end }}
+                    </select>
+                </label>
+                <label>Вид документа
+                    <select name="form_type" required style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
+                        {{ range .DocForms }}
+                            <option value="{{ .Code }}" {{ if eq $doc.CurrentForm .Code }}selected{{ end }}>{{ .Name }}</option>
+                        {{ end }}
+                    </select>
+                </label>
+                <label class="js-holder-wrap" {{ if eq $doc.CurrentStage "signed" }}style="display:none;"{{ end }}>
+                    У кого на рассмотрении
+                    <input type="text" name="recipient_info" class="js-holder-input" list="users-stage-{{ $doc.ID }}" value="{{ $doc.HolderInfo }}" placeholder="Например: Юрист Иванов / Заказчик" {{ if ne $doc.CurrentStage "signed" }}required{{ end }}>
+                    <datalist id="users-stage-{{ $doc.ID }}">
+                        <option value="Контрагент (Заказчик)">
+                        <option value="Юридический отдел">
+                        <option value="Бухгалтерия">
+                        <option value="Директор на подпись">
+                        {{ range .ActiveUsers }}<option value="{{ .FullName }}">{{ end }}
+                    </datalist>
+                </label>
+                <label>Результат / Комментарий
+                    <input type="text" name="note" placeholder="Например: Согласовано с замечаниями по срокам">
+                </label>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Обновить этап</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: отправить контрагенту -->
+<div class="modal-backdrop" id="modal-send" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h3>Записать отправку документа</h3>
+            <button type="button" class="modal-close" data-close-modal>×</button>
+        </div>
+        <div class="modal-body">
+            <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/history" class="form" style="box-shadow:none; padding:0;">
+                <input type="hidden" name="stage" value="client_review">
+                <label>Отправляемая версия
+                    <select name="version_id" style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
+                        {{ range $idx, $v := $doc.Versions }}
+                            <option value="{{ $v.ID }}" {{ if eq $idx 0 }}selected{{ end }}>v{{ $v.VersionNum }} — {{ $v.FileName }}</option>
+                        {{ end }}
+                        <option value="">Без привязки к файлу</option>
+                    </select>
+                </label>
+                <label>Способ / Вид отправки
+                    <select name="form_type" required style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
+                        {{ range .DocForms }}
+                            <option value="{{ .Code }}">{{ .Name }}</option>
+                        {{ end }}
+                    </select>
+                </label>
+                <label>Кому отправлено *
+                    <input type="text" name="recipient_info" placeholder="Например: Контрагент (Иванов И.И.)" required>
+                </label>
+                <label>Детали отправки
+                    <input type="text" name="note" placeholder="Например: Отправлено в Диадок / Курьер СДЭК №12345">
+                </label>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Зафиксировать отправку</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: загрузить новую версию -->
+<div class="modal-backdrop" id="modal-upload" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h3>Загрузить новую версию файла</h3>
+            <button type="button" class="modal-close" data-close-modal>×</button>
+        </div>
+        <div class="modal-body">
+            <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/versions" enctype="multipart/form-data" class="form" style="box-shadow:none; padding:0;">
+                <label>Файл (PDF / Word)
+                    <input type="file" name="file" accept=".pdf,.doc,.docx" required>
+                </label>
+                <label>Вид документа
+                    <select name="form_type" style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
+                        {{ range .DocForms }}<option value="{{ .Code }}">{{ .Name }}</option>{{ end }}
+                    </select>
+                </label>
+                <label>Комментарий к новой версии
+                    <input type="text" name="comment" placeholder="Например: Подписано в ЭДО">
+                </label>
+                <label class="checkbox-row">
+                    <input type="checkbox" name="copy_attachments" checked>
+                    Копировать приложения из предыдущей версии
+                </label>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Загрузить версию</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: сформировать из шаблона -->
+{{ if .DocxTemplates }}
+<div class="modal-backdrop" id="modal-generate" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h3>Сформировать новую версию из шаблона Word</h3>
+            <button type="button" class="modal-close" data-close-modal>×</button>
+        </div>
+        <div class="modal-body">
+            <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/generate" class="form" style="box-shadow:none; padding:0;">
+                <label>Шаблон
+                    <select name="template_name" required style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text);">
+                        <option value="">— Выберите шаблон —</option>
+                        {{ range .DocxTemplates }}<option value="{{ . }}">{{ . }}</option>{{ end }}
+                    </select>
+                </label>
+                <label class="checkbox-row">
+                    <input type="checkbox" name="copy_attachments" checked>
+                    Копировать приложения из предыдущей версии
+                </label>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Сформировать .docx</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{{ end }}
 
 <script src="/static/js/documents.js"></script>
 
