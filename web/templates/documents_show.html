@@ -28,26 +28,41 @@
                 ⚖️ Кейсы юриста ▾
             </button>
             <div class="dropdown-menu" id="lawyer-menu">
-                {{ if .CanEdit }}
-                <a class="dropdown-item" href="{{ $base }}/documents/{{ $doc.ID }}/edit">✏️ Редактировать реквизиты</a>
-                {{ end }}
-                <button type="button" class="dropdown-item" data-open-modal="modal-stage">🔄 Этап согласования</button>
-                <button type="button" class="dropdown-item" data-open-modal="modal-send">📤 Отправить контрагенту</button>
-                <button type="button" class="dropdown-item" data-open-modal="modal-upload">📄 Загрузить версию</button>
-                {{ if .DocxTemplates }}
-                <button type="button" class="dropdown-item" data-open-modal="modal-generate">📝 Сформировать из шаблона</button>
-                {{ end }}
-                {{ if .CanEdit }}
-                <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/history" style="margin:0;" onsubmit="return confirm('Подписать документ? Текущая версия будет отмечена как «Подписан», файл будет скопирован в корень документа, старые версии уйдут в Архив.');">
-                    {{ if .LatestVersion }}
-                        <input type="hidden" name="version_id" value="{{ .LatestVersion.ID }}">
+                {{ if eq $doc.CurrentStage "signed" }}
+                    {{ if .CanEdit }}
+                    <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/history" style="margin:0;" onsubmit="return confirm('Отозвать подписание? Документ вернётся в статус «На доработке», файл и приложения переедут в папку этапа «На доработке».');">
+                        {{ if .LatestVersion }}
+                            <input type="hidden" name="version_id" value="{{ .LatestVersion.ID }}">
+                        {{ end }}
+                        <input type="hidden" name="stage" value="rework">
+                        <input type="hidden" name="form_type" value="{{ $doc.CurrentForm }}">
+                        <input type="hidden" name="recipient_info" value="">
+                        <input type="hidden" name="note" value="Подписание отозвано">
+                        <button type="submit" class="dropdown-item">🔓 Отозвать подписание</button>
+                    </form>
                     {{ end }}
-                    <input type="hidden" name="stage" value="signed">
-                    <input type="hidden" name="form_type" value="{{ $doc.CurrentForm }}">
-                    <input type="hidden" name="recipient_info" value="">
-                    <input type="hidden" name="note" value="">
-                    <button type="submit" class="dropdown-item">✅ Подписать документ</button>
-                </form>
+                {{ else }}
+                    {{ if .CanEdit }}
+                    <a class="dropdown-item" href="{{ $base }}/documents/{{ $doc.ID }}/edit">✏️ Редактировать реквизиты</a>
+                    {{ end }}
+                    <button type="button" class="dropdown-item" data-open-modal="modal-stage">🔄 Этап согласования</button>
+                    <button type="button" class="dropdown-item" data-open-modal="modal-send">📤 Отправить контрагенту</button>
+                    <button type="button" class="dropdown-item" data-open-modal="modal-upload">📄 Загрузить версию</button>
+                    {{ if .DocxTemplates }}
+                    <button type="button" class="dropdown-item" data-open-modal="modal-generate">📝 Сформировать из шаблона</button>
+                    {{ end }}
+                    {{ if .CanEdit }}
+                    <form method="POST" action="{{ $base }}/documents/{{ $doc.ID }}/history" style="margin:0;" onsubmit="return confirm('Подписать документ? Текущая версия будет отмечена как «Подписан», файл будет скопирован в корень документа, старые версии уйдут в Архив.');">
+                        {{ if .LatestVersion }}
+                            <input type="hidden" name="version_id" value="{{ .LatestVersion.ID }}">
+                        {{ end }}
+                        <input type="hidden" name="stage" value="signed">
+                        <input type="hidden" name="form_type" value="{{ $doc.CurrentForm }}">
+                        <input type="hidden" name="recipient_info" value="">
+                        <input type="hidden" name="note" value="">
+                        <button type="submit" class="dropdown-item">✅ Подписать документ</button>
+                    </form>
+                    {{ end }}
                 {{ end }}
             </div>
         </div>
@@ -60,7 +75,7 @@
     <span>{{ call .DocTypeName $doc.DocType }} {{ if $doc.Number }}№ {{ $doc.Number }}{{ end }}</span>
 </div>
 
-{{ if .Flash }}<div class="flash">{{ .Flash }}</div>{{ end }}
+ 
 {{ if .Error }}<div class="error">{{ .Error }}</div>{{ end }}
 
 <!-- Карточки текущего состояния -->

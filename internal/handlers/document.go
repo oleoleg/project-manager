@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -202,18 +203,20 @@ func (h *DocumentHandler) CreateDocument(w http.ResponseWriter, r *http.Request)
 		createdVerID = &fullDoc.Versions[0].ID
 	}
 
-	// 2. Если указана стартовая отметка о согласовании / отправке — записываем в историю
-	if holder != "" || stage != "draft" || r.FormValue("note") != "" {
-		_ = h.docSvc.AddHistory(r.Context(), contractID, &models.DocumentHistory{
-			DocumentID:    doc.ID,
-			VersionID:     createdVerID,
-			Stage:         stage,
-			FormType:      formType,
-			RecipientInfo: holder,
-			Note:          r.FormValue("note"),
-			CreatedBy:     uid,
-		})
+	// 2. Всегда пишем стартовую запись в историю (создание документа).
+	note := strings.TrimSpace(r.FormValue("note"))
+	if note == "" {
+		note = "Документ создан"
 	}
+	_ = h.docSvc.AddHistory(r.Context(), contractID, &models.DocumentHistory{
+		DocumentID:    doc.ID,
+		VersionID:     createdVerID,
+		Stage:         stage,
+		FormType:      formType,
+		RecipientInfo: holder,
+		Note:          note,
+		CreatedBy:     uid,
+	})
 
 	// Аудит создания документа
 	if h.auditSvc != nil {
@@ -411,6 +414,11 @@ func (h *DocumentHandler) Edit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if doc.CurrentStage == "signed" {
+		redirectDocShowErr(w, r, contractID, docID, "Документ подписан — сначала отзовите подписание")
+		return
+	}
+
 	h.renderDocForm(w, r, c, doc, false, "")
 }
 
@@ -426,6 +434,11 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 	c, err := h.contractSvc.GetByID(r.Context(), contractID)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	if err := ensureNotSigned(r.Context(), h.docSvc, docID); err != nil {
+		redirectDocShowErr(w, r, contractID, docID, err.Error())
 		return
 	}
 
@@ -468,6 +481,11 @@ func (h *DocumentHandler) UploadVersion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if err := ensureNotSigned(r.Context(), h.docSvc, docID); err != nil {
+		redirectDocShowErr(w, r, contractID, docID, err.Error())
+		return
+	}
+
 	if err := r.ParseMultipartForm(50 << 20); err != nil {
 		redirectDocShowErr(w, r, contractID, docID, "Файл слишком большой (макс. 50 МБ)")
 		return
@@ -497,6 +515,28 @@ func (h *DocumentHandler) UploadVersion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Запись в историю о загрузке новой версии
+	if docNow, err := h.docSvc.GetDocumentByID(r.Context(), docID); err == nil && docNow != nil {
+		var verID *int64
+		if fullDoc, err := h.docSvc.GetDocumentFull(r.Context(), contractID, docID); err == nil && len(fullDoc.Versions) > 0 {
+			id := fullDoc.Versions[0].ID
+			verID = &id
+		}
+		note := fmt.Sprintf("Загружена версия v%d", verNum)
+		if c := strings.TrimSpace(r.FormValue("comment")); c != "" {
+			note += ": " + c
+		}
+		_ = h.docSvc.AddHistory(r.Context(), contractID, &models.DocumentHistory{
+			DocumentID:    docID,
+			VersionID:     verID,
+			Stage:         docNow.CurrentStage,
+			FormType:      r.FormValue("form_type"),
+			RecipientInfo: docNow.HolderInfo,
+			Note:          note,
+			CreatedBy:     currentUserID(r),
+		})
+	}
+
 	// Аудит загрузки версии
 	if h.auditSvc != nil {
 		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityDocument, fmt.Sprintf("%d", docID), map[string]any{
@@ -519,6 +559,11 @@ func (h *DocumentHandler) GenerateFromTemplate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if err := ensureNotSigned(r.Context(), h.docSvc, docID); err != nil {
+		redirectDocShowErr(w, r, contractID, docID, err.Error())
+		return
+	}
+
 	_ = r.ParseForm()
 	copyAtt := r.FormValue("copy_attachments") == "on"
 	verNum, err := h.docSvc.GenerateFromTemplate(
@@ -533,6 +578,24 @@ func (h *DocumentHandler) GenerateFromTemplate(w http.ResponseWriter, r *http.Re
 		log.Printf("generate docx: %v", err)
 		redirectDocShowErr(w, r, contractID, docID, err.Error())
 		return
+	}
+
+	// Запись в историю о загрузке новой версии
+	if docNow, err := h.docSvc.GetDocumentByID(r.Context(), docID); err == nil && docNow != nil {
+		var verID *int64
+		if fullDoc, err := h.docSvc.GetDocumentFull(r.Context(), contractID, docID); err == nil && len(fullDoc.Versions) > 0 {
+			id := fullDoc.Versions[0].ID
+			verID = &id
+		}
+		_ = h.docSvc.AddHistory(r.Context(), contractID, &models.DocumentHistory{
+			DocumentID:    docID,
+			VersionID:     verID,
+			Stage:         docNow.CurrentStage,
+			FormType:      "draft",
+			RecipientInfo: docNow.HolderInfo,
+			Note:          fmt.Sprintf("Документ сформирован из шаблона: %s (v%d)", r.FormValue("template_name"), verNum),
+			CreatedBy:     currentUserID(r),
+		})
 	}
 
 	// Аудит генерации из шаблона
@@ -573,6 +636,23 @@ func (h *DocumentHandler) AddHistory(w http.ResponseWriter, r *http.Request) {
 		RecipientInfo: r.FormValue("recipient_info"),
 		Note:          r.FormValue("note"),
 		CreatedBy:     currentUserID(r),
+	}
+
+	// Защита от повторного подписания: если документ уже подписан и снова приходит signed — отказ.
+	if hist.Stage == "signed" {
+		doc, err := h.docSvc.GetDocumentByID(r.Context(), docID)
+		if err == nil && doc != nil && doc.CurrentStage == "signed" {
+			redirectDocShowErr(w, r, contractID, docID, "Документ уже подписан")
+			return
+		}
+	}
+
+	// Если документ подписан, разрешаем только отзыв подписания (stage=rework).
+	if hist.Stage != "rework" {
+		if err := ensureNotSigned(r.Context(), h.docSvc, docID); err != nil {
+			redirectDocShowErr(w, r, contractID, docID, err.Error())
+			return
+		}
 	}
 
 	// Передаём contractID, чтобы сервис мог переместить файл на UNC-сервере в папку нового этапа
@@ -636,6 +716,10 @@ func (h *DocumentHandler) UploadAttachments(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	if err := ensureNotSigned(r.Context(), h.docSvc, docID); err != nil {
+		redirectDocShowErr(w, r, contractID, docID, err.Error())
+		return
+	}
 	verID, err := strconv.ParseInt(chi.URLParam(r, "verID"), 10, 64)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -672,4 +756,17 @@ func (h *DocumentHandler) UploadAttachments(w http.ResponseWriter, r *http.Reque
 	}
 
 	redirectDocShowFlash(w, r, contractID, docID, fmt.Sprintf("Загружено приложений: %d шт.", len(files)))
+}
+
+// ensureNotSigned проверяет, что документ не в статусе "signed".
+// Если подписан — возвращает ошибку (нужно сначала отозвать подписание).
+func ensureNotSigned(ctx context.Context, svc *services.DocumentService, docID int64) error {
+	doc, err := svc.GetDocumentByID(ctx, docID)
+	if err != nil {
+		return err
+	}
+	if doc != nil && doc.CurrentStage == "signed" {
+		return fmt.Errorf("документ подписан — сначала отзовите подписание")
+	}
+	return nil
 }

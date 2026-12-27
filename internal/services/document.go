@@ -22,8 +22,8 @@ import (
 var invalidFileChars = regexp.MustCompile(`[<>:"/\\|?*]`)
 
 // BuildDocRelPath формирует относительный путь:
-// - Не подписан: 2) Договор\Основной_договор\На_доработке\v1_Договор_№_123_от_2026-11-22_draft.docx
-// - Подписан:    2) Договор\Основной_договор\Договор_№_123_от_2026-11-22_signed.pdf
+// - Не подписан: 2) Договор\Основной_договор\На_доработке\v1 Договор № 123_от 2026-11-22 draft.docx
+// - Подписан:    2) Договор\Основной_договор\Договор № 123 от 2026-11-22 signed.pdf
 func BuildDocRelPath(
 	c *models.Contract,
 	doc *models.ContractDocument,
@@ -32,18 +32,18 @@ func BuildDocRelPath(
 	ext string,
 	versionNum int,
 ) string {
-	docFolder := "Основной_договор"
+	docFolder := "Основной договор"
 	cleanDocNum := sanitizeFilename(doc.Number)
 	switch doc.DocType {
 	case "addendum":
 		if cleanDocNum != "" {
-			docFolder = "ДС_" + cleanDocNum
+			docFolder = "ДС " + cleanDocNum
 		} else {
-			docFolder = "Доп_соглашения"
+			docFolder = "Доп соглашения"
 		}
 	case "appendix":
 		if cleanDocNum != "" {
-			docFolder = "Приложение_" + cleanDocNum
+			docFolder = "Приложение " + cleanDocNum
 		} else {
 			docFolder = "Приложения"
 		}
@@ -55,21 +55,21 @@ func BuildDocRelPath(
 	}
 	if doc.DocType == "addendum" {
 		if cleanDocNum != "" {
-			nameParts = append(nameParts, "ДС_"+cleanDocNum)
+			nameParts = append(nameParts, "ДС "+cleanDocNum)
 		} else {
 			nameParts = append(nameParts, "ДС")
 		}
 		if doc.DocDate != nil {
-			nameParts = append(nameParts, "от_"+doc.DocDate.Format("2006-01-02"))
+			nameParts = append(nameParts, "от "+doc.DocDate.Format("2006-01-02"))
 		}
 	} else {
 		nameParts = append(nameParts, "Договор")
 		if c != nil {
 			if num := sanitizeFilename(c.ContractNumber); num != "" {
-				nameParts = append(nameParts, "№_"+num)
+				nameParts = append(nameParts, "№ "+num)
 			}
 			if c.ContractDate != nil {
-				nameParts = append(nameParts, "от_"+c.ContractDate.Format("2006-01-02"))
+				nameParts = append(nameParts, "от "+c.ContractDate.Format("2006-01-02"))
 			}
 		}
 	}
@@ -84,7 +84,7 @@ func BuildDocRelPath(
 	}
 
 	cleanExt := strings.TrimPrefix(ext, ".")
-	fileName := strings.Join(nameParts, "_") + "." + cleanExt
+	fileName := strings.Join(nameParts, " ") + "." + cleanExt
 
 	if stage == "signed" {
 		return filepath.Join("2) Договор", docFolder, fileName)
@@ -92,7 +92,7 @@ func BuildDocRelPath(
 	return filepath.Join("2) Договор", docFolder, StageFolderName(stage), fileName)
 }
 
-// SaveFileToUNC записывает файл по UNC-пути и ставит атрибут Read-Only (0444).
+// SaveFileToUNC записывает файл по UNC-пути.
 func SaveFileToUNC(projectURL, relPath string, src io.Reader) (string, error) {
 	if projectURL == "" {
 		return "", fmt.Errorf("у договора не указан путь к папке проекта")
@@ -120,8 +120,6 @@ func SaveFileToUNC(projectURL, relPath string, src io.Reader) (string, error) {
 	if err := dst.Close(); err != nil {
 		return "", err
 	}
-
-	_ = os.Chmod(fullPath, 0444)
 
 	return fullPath, nil
 }
@@ -179,7 +177,6 @@ func MoveFileOnUNC(projectURL, oldRelPath, newRelPath string) error {
 		return nil
 	}
 
-	_ = os.Chmod(newFull, 0444)
 	return nil
 }
 
@@ -272,14 +269,16 @@ func GenerateDocxFromTemplate(templatePath, destFullPath string, replacements ma
 		return err
 	}
 
-	_ = os.Chmod(destFullPath, 0444)
 	return nil
 }
 
+// sanitizeFilename очищает строку для использования в имени файла/папки:
+//   - обрезает пробелы по краям;
+//   - заменяет недопустимые в Windows символы [<>:"/\|?*] на '_';
+//   - пробелы НЕ трогаем — они допустимы в именах файлов.
 func sanitizeFilename(s string) string {
 	s = strings.TrimSpace(s)
-	s = strings.ReplaceAll(s, " ", "_")
-	return invalidFileChars.ReplaceAllString(s, "")
+	return invalidFileChars.ReplaceAllString(s, "_")
 }
 
 func xmlEscape(s string) string {
@@ -357,10 +356,11 @@ func (s *DocumentService) CreateDocument(ctx context.Context, d *models.Contract
 //  2. Вычисляем следующий номер версии.
 //  3. Сохраняем файл новой версии в папку текущего этапа (или в корень, если документ подписан).
 //  4. Копируем приложения из предыдущей версии (если пользователь не снял чекбокс) — ДО архивации.
-//     Если чекбокс снят и документ подписан — старую "Приложения_подписаны" переносим
-//     в Архив\vPrev\Приложения, а для новой версии создаём пустую "Приложения_подписаны".
-//  5. Архивируем старые версии (< nextVer) в папку "Архив\vN".
-//  6. Пишем запись о новой версии в БД.
+//     Если чекбокс снят и документ подписан — старую "Приложения подписаны" переносим
+//     в Архив\vPrev\Приложения, а для новой версии создаём пустую "Приложения подписаны".
+//  5. Если документ подписан — вешаем Read-Only (0444) на новый файл и файлы приложений.
+//  6. Архивируем старые версии (< nextVer) в папку "Архив\vN".
+//  7. Пишем запись о новой версии в БД.
 func (s *DocumentService) UploadVersion(
 	ctx context.Context,
 	contractID string,
@@ -401,8 +401,8 @@ func (s *DocumentService) UploadVersion(
 	}
 
 	// Путь для файла новой версии:
-	// - рабочий этап: <этап>\vN_..._<form>.ext
-	// - подписан:     корень папки документа, ..._signed.ext
+	// - рабочий этап: <этап>\vN ... <form>.ext
+	// - подписан:     корень папки документа, ... signed.ext
 	relPath := BuildDocRelPath(c, doc, doc.CurrentStage, formType, ext, nextVer)
 
 	fullPath, err := SaveFileToUNC(c.ProjectURL, relPath, fileReader)
@@ -421,7 +421,7 @@ func (s *DocumentService) UploadVersion(
 	} else {
 		if doc.CurrentStage == "signed" {
 			// Вариант C: старую папку подписанных приложений уводим в Архив\vPrev\Приложения,
-			// а для новой версии создаём пустую "Приложения_подписаны".
+			// а для новой версии создаём пустую "Приложения подписаны".
 			prevVerNum := 0
 			if len(doc.Versions) > 0 {
 				prevVerNum = doc.Versions[0].VersionNum
@@ -433,6 +433,22 @@ func (s *DocumentService) UploadVersion(
 		}
 		// Создаём пустую папку приложений для новой версии.
 		_ = os.MkdirAll(filepath.Join(c.ProjectURL, attRelPath), 0755)
+	}
+
+	// Если документ подписан — новая версия тоже подписанная:
+	// вешаем Read-Only на файл и на приложения.
+	if doc.CurrentStage == "signed" {
+		_ = os.Chmod(fullPath, 0444)
+		if attRelPath != "" {
+			attFullDir := filepath.Join(c.ProjectURL, attRelPath)
+			if entries, err := os.ReadDir(attFullDir); err == nil {
+				for _, e := range entries {
+					if !e.IsDir() {
+						_ = os.Chmod(filepath.Join(attFullDir, e.Name()), 0444)
+					}
+				}
+			}
+		}
 	}
 
 	// 2. ТЕПЕРЬ архивируем старые версии (< nextVer) в "Архив\vN".
@@ -461,8 +477,9 @@ func (s *DocumentService) UploadVersion(
 // GenerateFromTemplate формирует новую версию .docx из шаблона Word.
 // Поведение с приложениями — как в UploadVersion:
 //   - чекбокс установлен: копируем приложения из предыдущей версии;
-//   - чекбокс снят и документ подписан: старую "Приложения_подписаны" переносим
-//     в Архив\vPrev\Приложения, создаём пустую "Приложения_подписаны".
+//   - чекбокс снят и документ подписан: старую "Приложения подписаны" переносим
+//     в Архив\vPrev\Приложения, создаём пустую "Приложения подписаны";
+//   - если документ подписан: вешаем Read-Only (0444) на новый файл и приложения.
 func (s *DocumentService) GenerateFromTemplate(
 	ctx context.Context,
 	contractID string,
@@ -532,7 +549,7 @@ func (s *DocumentService) GenerateFromTemplate(
 	destFullPath := filepath.Join(c.ProjectURL, relPath)
 	templateFullPath := filepath.Join(s.templatesDir(), templateName)
 
-	// Генерируем .docx по шаблону с подстановками (Read-Only).
+	// Генерируем .docx по шаблону с подстановками.
 	if err := GenerateDocxFromTemplate(templateFullPath, destFullPath, replacements); err != nil {
 		return 0, err
 	}
@@ -557,6 +574,22 @@ func (s *DocumentService) GenerateFromTemplate(
 			}
 		}
 		_ = os.MkdirAll(filepath.Join(c.ProjectURL, attRelPath), 0755)
+	}
+
+	// Если документ подписан — новая версия тоже подписанная:
+	// вешаем Read-Only на файл и на приложения.
+	if doc.CurrentStage == "signed" {
+		_ = os.Chmod(destFullPath, 0444)
+		if attRelPath != "" {
+			attFullDir := filepath.Join(c.ProjectURL, attRelPath)
+			if entries, err := os.ReadDir(attFullDir); err == nil {
+				for _, e := range entries {
+					if !e.IsDir() {
+						_ = os.Chmod(filepath.Join(attFullDir, e.Name()), 0444)
+					}
+				}
+			}
+		}
 	}
 
 	// 2. ТЕПЕРЬ архивируем старые версии (< nextVer) в "Архив\vN".
@@ -608,13 +641,18 @@ func (s *DocumentService) GetDocumentFull(ctx context.Context, contractID string
 	return doc, nil
 }
 
-// AddHistory записывает событие согласования/отправки.
-// Логика:
+// AddHistory записывает событие согласования/отправки и выполняет файловые операции.
+//
+// Логика работы с файлами:
 //   - рабочий этап: переносим файл версии и приложения в папку нового этапа,
 //     старую папку этапа и старую папку приложений удаляем, если опустели;
-//   - signed: копия подписанного файла в корень, приложения в "Приложения_подписаны",
-//     затем ВСЕ версии (включая подписанную) переносятся в "Архив\vN",
-//     исходные папки этапов/приложений удаляются, если опустели.
+//   - signed: копируем подписанный файл в корень, приложения — в
+//     "Приложения подписаны", вешаем Read-Only (0444) на корневой файл и на
+//     файлы подписанных приложений, затем старые версии (< текущей) уходят в "Архив\vN",
+//     а исходные файлы/папки этапа удаляются, если опустели.
+//
+// Повторное подписание запрещено: если документ уже в статусе "signed" и снова
+// приходит stage=signed — возвращаем ошибку (файловые операции не выполняем).
 func (s *DocumentService) AddHistory(ctx context.Context, contractID string, h *models.DocumentHistory) error {
 	h.Stage = strings.TrimSpace(h.Stage)
 	h.FormType = strings.TrimSpace(h.FormType)
@@ -630,6 +668,14 @@ func (s *DocumentService) AddHistory(ctx context.Context, contractID string, h *
 
 	if h.Stage == "signed" {
 		h.RecipientInfo = ""
+	}
+
+	// Читаем ТЕКУЩИЙ документ ДО записи истории, чтобы проверить повторное подписание.
+	// (repo.AddHistory обновляет current_stage, поэтому проверять надо до вызова.)
+	docBefore, errBefore := s.repo.GetDocumentByID(ctx, h.DocumentID)
+	if errBefore == nil && docBefore != nil && h.Stage == "signed" && docBefore.CurrentStage == "signed" {
+		log.Printf("AddHistory: skip repeated signed for doc %d", docBefore.ID)
+		return fmt.Errorf("документ уже подписан")
 	}
 
 	if err := s.repo.AddHistory(ctx, h); err != nil {
@@ -653,42 +699,60 @@ func (s *DocumentService) AddHistory(ctx context.Context, contractID string, h *
 		signedRel := BuildDocRelPath(c, doc, "signed", h.FormType, ver.FileExt, ver.VersionNum)
 		signedAtt := BuildAttachmentsRelPath(doc, "signed", ver.VersionNum)
 
-		// 1. Копия подписанного файла в корень документа
+		// 1. Копия подписанного файла в корень документа.
 		if err := CopyFileOnUNC(c.ProjectURL, ver.RelPath, signedRel); err != nil {
 			log.Printf("signed: copy file %s -> %s: %v", ver.RelPath, signedRel, err)
 		}
 
-		// 2. Копия приложений в "Приложения_подписаны"
+		// 2. Копия приложений в "Приложения подписаны".
 		if err := CopyDirContentsOnUNC(c.ProjectURL, ver.AttachmentsRelPath, signedAtt); err != nil {
 			log.Printf("signed: copy attachments %s -> %s: %v", ver.AttachmentsRelPath, signedAtt, err)
 		}
 
-		// 3. Удаляем исходный файл из рабочей папки этапа (он теперь в корне)
+		// 3. Вешаем Read-Only на корневой подписанный файл.
+		signedFull := filepath.Join(c.ProjectURL, signedRel)
+		if err := os.Chmod(signedFull, 0444); err != nil {
+			log.Printf("signed: chmod 0444 %s: %v", signedRel, err)
+		}
+
+		// 4. Вешаем Read-Only на файлы в папке "Приложения подписаны" (если она есть).
+		if signedAtt != "" {
+			attFullDir := filepath.Join(c.ProjectURL, signedAtt)
+			if entries, err := os.ReadDir(attFullDir); err == nil {
+				for _, e := range entries {
+					if !e.IsDir() {
+						_ = os.Chmod(filepath.Join(attFullDir, e.Name()), 0444)
+					}
+				}
+			}
+		}
+
+		// 5. Удаляем исходный файл из рабочей папки этапа (он теперь в корне).
 		oldFileFull := filepath.Join(c.ProjectURL, ver.RelPath)
 		_ = os.Chmod(oldFileFull, 0666)
 		if err := os.Remove(oldFileFull); err != nil {
 			log.Printf("signed: remove old file %s: %v", ver.RelPath, err)
 		}
 
-		// 4. Удаляем исходную папку приложений из рабочей папки этапа
+		// 6. Удаляем исходную папку приложений из рабочей папки этапа.
 		if ver.AttachmentsRelPath != "" && ver.AttachmentsRelPath != signedAtt {
 			RemoveDirOnUNC(c.ProjectURL, ver.AttachmentsRelPath)
 		}
 
-		// 5. Чистим опустевшие папки этапа
+		// 7. Чистим опустевшие папки этапа.
 		RemoveDirIfEmpty(c.ProjectURL, filepath.Dir(ver.RelPath))
 
-		// 6. Обновляем путь версии в БД на корневой signed
+		// 8. Обновляем путь версии в БД на корневой signed.
 		if err := s.repo.UpdateVersionPath(ctx, ver.ID, signedRel, filepath.Base(signedRel), signedAtt); err != nil {
 			log.Printf("signed: update version path %d: %v", ver.ID, err)
 		}
 
-		// 7. Остальные старые версии (< текущей) — в Архив
+		// 9. Остальные старые версии (< текущей) — в Архив.
 		s.ArchiveOldVersionsBefore(ctx, c, doc, ver.VersionNum)
 		return nil
 	}
 
-	// Рабочие этапы: переносим файл и приложения в папку нового этапа
+	// Рабочие этапы: переносим файл и приложения в папку нового этапа.
 	newRelPath := BuildDocRelPath(c, doc, h.Stage, h.FormType, ver.FileExt, ver.VersionNum)
 	newAttRelPath := BuildAttachmentsRelPath(doc, h.Stage, ver.VersionNum)
 
@@ -705,8 +769,13 @@ func (s *DocumentService) AddHistory(ctx context.Context, contractID string, h *
 		RemoveDirOnUNC(c.ProjectURL, ver.AttachmentsRelPath)
 	}
 
+	// Чистим опустевшую папку этапа, но НЕ саму папку документа
+	// (при отзыве подписания файл переносится из корня документа — нельзя удалить корень).
 	if ver.RelPath != newRelPath {
-		RemoveDirIfEmpty(c.ProjectURL, filepath.Dir(ver.RelPath))
+		oldDir := filepath.Dir(ver.RelPath)
+		if filepath.Base(oldDir) != getDocBaseFolder(doc) {
+			RemoveDirIfEmpty(c.ProjectURL, oldDir)
+		}
 	}
 
 	if err := s.repo.UpdateVersionPath(ctx, ver.ID, newRelPath, filepath.Base(newRelPath), newAttRelPath); err != nil {
@@ -714,80 +783,6 @@ func (s *DocumentService) AddHistory(ctx context.Context, contractID string, h *
 	}
 
 	return nil
-}
-
-// ArchiveAllVersions переносит ВСЕ версии документа (включая подписанную) в папку "Архив"
-// внутри папки документа: 2) Договор\<docFolder>\Архив\vN\<файл> и ...\vN\Приложения.
-// Исходные папки этапов/приложений удаляются, если опустели.
-func (s *DocumentService) ArchiveAllVersions(ctx context.Context, c *models.Contract, doc *models.ContractDocument) {
-	if c == nil || doc == nil || c.ProjectURL == "" {
-		log.Printf("archive: skip (c=%v doc=%v)", c != nil, doc != nil)
-		return
-	}
-
-	fullDoc, err := s.repo.GetDocumentFull(ctx, doc.ID)
-	if err != nil {
-		log.Printf("archive: get doc %d: %v", doc.ID, err)
-		return
-	}
-
-	docFolder := getDocBaseFolder(fullDoc)
-	archiveBase := filepath.Join("2) Договор", docFolder, "Архив")
-
-	if err := os.MkdirAll(filepath.Join(c.ProjectURL, archiveBase), 0755); err != nil {
-		log.Printf("archive: mkdir %s: %v", archiveBase, err)
-		return
-	}
-	log.Printf("archive: base=%s versions=%d", archiveBase, len(fullDoc.Versions))
-
-	for _, v := range fullDoc.Versions {
-		if strings.Contains(v.RelPath, "Архив") {
-			log.Printf("archive: v%d already in archive (%s)", v.VersionNum, v.RelPath)
-			continue
-		}
-
-		verDir := filepath.Join(archiveBase, fmt.Sprintf("v%d", v.VersionNum))
-		newVerRel := filepath.Join(verDir, filepath.Base(v.RelPath))
-		newAttRel := filepath.Join(verDir, "Приложения")
-
-		// 1. Файл версии
-		if err := MoveFileOnUNC(c.ProjectURL, v.RelPath, newVerRel); err != nil {
-			log.Printf("archive: move file v%d %s -> %s: %v", v.VersionNum, v.RelPath, newVerRel, err)
-		} else {
-			log.Printf("archive: moved file v%d -> %s", v.VersionNum, newVerRel)
-		}
-
-		// 2. Папка приложений
-		if v.AttachmentsRelPath != "" {
-			if _, statErr := os.Stat(filepath.Join(c.ProjectURL, v.AttachmentsRelPath)); statErr == nil {
-				if err := MoveDirOnUNC(c.ProjectURL, v.AttachmentsRelPath, newAttRel); err != nil {
-					log.Printf("archive: move dir v%d %s -> %s: %v", v.VersionNum, v.AttachmentsRelPath, newAttRel, err)
-				} else {
-					log.Printf("archive: moved dir v%d -> %s", v.VersionNum, newAttRel)
-				}
-			} else {
-				log.Printf("archive: no attachments dir v%d (%s): %v", v.VersionNum, v.AttachmentsRelPath, statErr)
-			}
-		}
-
-		// 3. Чистим старые папки этапа и приложений, если опустели
-		oldStageDir := filepath.Dir(v.RelPath)
-		oldAttDir := ""
-		if v.AttachmentsRelPath != "" {
-			oldAttDir = filepath.Dir(v.AttachmentsRelPath)
-		}
-		log.Printf("archive: cleanup check oldStageDir=%s oldAttDir=%s", oldStageDir, oldAttDir)
-
-		RemoveDirIfEmpty(c.ProjectURL, oldStageDir)
-		if oldAttDir != "" {
-			RemoveDirIfEmpty(c.ProjectURL, oldAttDir)
-		}
-
-		// 4. Обновляем путь в БД
-		if err := s.repo.UpdateVersionPath(ctx, v.ID, newVerRel, filepath.Base(newVerRel), newAttRel); err != nil {
-			log.Printf("archive: update version path %d: %v", v.ID, err)
-		}
-	}
 }
 
 // UploadAttachments загружает один или несколько файлов любого расширения в папку приложений версии.
@@ -835,7 +830,6 @@ func (s *DocumentService) UploadAttachments(
 		if err == nil {
 			_, _ = io.Copy(dst, src)
 			dst.Close()
-			_ = os.Chmod(destPath, 0444)
 		}
 		src.Close()
 	}
@@ -915,17 +909,17 @@ func StageFolderName(stage string) string {
 	case "signed":
 		return ""
 	case "draft":
-		return "Подготовка_проекта"
+		return "Подготовка проекта"
 	case "internal_review":
-		return "Внутреннее_согласование"
+		return "Внутреннее согласование"
 	case "client_review":
-		return "На_рассмотрении_у_контрагента"
+		return "На рассмотрении у контрагента"
 	case "rework":
-		return "На_доработке"
+		return "На доработке"
 	case "signing":
-		return "На_подписании"
+		return "На подписании"
 	default:
-		return "В_работе"
+		return "В работе"
 	}
 }
 
@@ -933,20 +927,20 @@ func StageFolderName(stage string) string {
 func BuildAttachmentsRelPath(doc *models.ContractDocument, stage string, versionNum int) string {
 	docFolder := getDocBaseFolder(doc)
 	if stage == "signed" {
-		return filepath.Join("2) Договор", docFolder, "Приложения_подписаны")
+		return filepath.Join("2) Договор", docFolder, "Приложения подписаны")
 	}
-	attFolder := fmt.Sprintf("v%d_Приложения", versionNum)
+	attFolder := fmt.Sprintf("v%d Приложения", versionNum)
 	return filepath.Join("2) Договор", docFolder, StageFolderName(stage), attFolder)
 }
 
 func getDocBaseFolder(doc *models.ContractDocument) string {
 	if doc.DocType == "addendum" {
 		if cleanNum := sanitizeFilename(doc.Number); cleanNum != "" {
-			return "ДС_" + cleanNum
+			return "ДС " + cleanNum
 		}
-		return "Доп_соглашения"
+		return "Доп соглашения"
 	}
-	return "Основной_договор"
+	return "Основной договор"
 }
 
 // CopyFileOnUNC создаёт копию файла на сервере (исходный файл остаётся на месте) и вешает Read-Only.
@@ -1009,7 +1003,6 @@ func CopyDirContentsOnUNC(projectURL, oldAttRelPath, newAttRelPath string) error
 		_, _ = io.Copy(out, in)
 		in.Close()
 		out.Close()
-		_ = os.Chmod(dstPath, 0444)
 	}
 	return nil
 }
@@ -1099,8 +1092,13 @@ func RemoveDirOnUNC(projectURL, relDir string) {
 // Старые папки этапов/приложений удаляются, если опустели.
 //
 // Исключение: если папка приложений старой версии совпадает с папкой приложений
-// новой (сохраняемой) подписанной версии (для stage == "signed" это "Приложения_подписаны"),
-// то саму папку в корне НЕ трогаем, а в Архив\vN\Приложения кладём её КОПИЮ.
+// новой (сохраняемой) подписанной версии (для stage == "signed" это
+// "Приложения подписаны"), то саму папку в корне НЕ трогаем, а в Архив\vN\Приложения
+// кладём её КОПИЮ.
+//
+// Для архивных версий, которые были подписаны (их файл лежал в корне — путь без
+// папки этапа), на файл в Архиве и на файлы приложений вешаем Read-Only (0444),
+// т.к. это исторический документ.
 func (s *DocumentService) ArchiveOldVersionsBefore(ctx context.Context, c *models.Contract, doc *models.ContractDocument, beforeVer int) {
 	if c == nil || doc == nil || c.ProjectURL == "" {
 		return
@@ -1149,9 +1147,18 @@ func (s *DocumentService) ArchiveOldVersionsBefore(ctx context.Context, c *model
 		newVerRel := filepath.Join(verDir, filepath.Base(v.RelPath))
 		newAttRel := filepath.Join(verDir, "Приложения")
 
+		// Признак подписанной версии: файл лежит в корне папки документа
+		// (путь "2) Договор\<docFolder>\<файл>", без промежуточной папки этапа).
+		isSignedPath := strings.Count(filepath.ToSlash(v.RelPath), "/") == 2
+
 		// 1. Файл версии — переносим в Архив всегда.
 		if err := MoveFileOnUNC(c.ProjectURL, v.RelPath, newVerRel); err != nil {
 			log.Printf("archive-old: move file v%d %s -> %s: %v", v.VersionNum, v.RelPath, newVerRel, err)
+		}
+
+		// Если это подписанный исторический файл — вешаем Read-Only на файл в Архиве.
+		if isSignedPath {
+			_ = os.Chmod(filepath.Join(c.ProjectURL, newVerRel), 0444)
 		}
 
 		// 2. Папка приложений.
@@ -1162,6 +1169,18 @@ func (s *DocumentService) ArchiveOldVersionsBefore(ctx context.Context, c *model
 			} else if _, statErr := os.Stat(filepath.Join(c.ProjectURL, v.AttachmentsRelPath)); statErr == nil {
 				if err := MoveDirOnUNC(c.ProjectURL, v.AttachmentsRelPath, newAttRel); err != nil {
 					log.Printf("archive-old: move dir v%d %s -> %s: %v", v.VersionNum, v.AttachmentsRelPath, newAttRel, err)
+				}
+			}
+
+			// Для подписанной исторической версии — Read-Only на файлы приложений в Архиве.
+			if isSignedPath {
+				archAttFull := filepath.Join(c.ProjectURL, newAttRel)
+				if entries, err := os.ReadDir(archAttFull); err == nil {
+					for _, e := range entries {
+						if !e.IsDir() {
+							_ = os.Chmod(filepath.Join(archAttFull, e.Name()), 0444)
+						}
+					}
 				}
 			}
 		}

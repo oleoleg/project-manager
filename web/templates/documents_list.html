@@ -40,12 +40,6 @@
         {{ if .DocxTemplatesDir }}
             <a href="pm-agent://open?path={{ .DocxTemplatesDir | urlquery }}" class="btn btn-sm" title="Открыть папку с шаблонами договоров">📂 Шаблоны договоров</a>
         {{ end }}
-        {{ if .CanEdit }}
-            {{ if not .HasMainDoc }}
-                <a href="/contracts/{{ $c.ID }}/documents/new?type=main" class="btn btn-sm btn-primary">+ Основной договор</a>
-            {{ end }}
-            <a href="/contracts/{{ $c.ID }}/documents/new?type=addendum" class="btn btn-sm btn-primary">+ Доп. соглашение (ДС)</a>
-        {{ end }}
 
         <div class="dropdown lawyer-dropdown">
             <button type="button" class="btn btn-sm btn-primary dropdown-toggle js-lawyer-toggle">
@@ -56,15 +50,12 @@
                     <a class="dropdown-item" href="/contracts/{{ $c.ID }}/documents/new?type=main">📝 Создать основной договор из шаблона</a>
                 {{ end }}
                 <a class="dropdown-item" href="/contracts/{{ $c.ID }}/documents/new?type=addendum">📝 Создать ДС</a>
-                <a class="dropdown-item" href="/contracts/{{ $c.ID }}/documents/new?type=addendum">📤 Загрузить документ на сервер</a>
             </div>
         </div>
     </div>
-
 </div>
 
 
-{{ if .Flash }}<div class="flash">{{ .Flash }}</div>{{ end }}
 {{ if .Error }}<div class="error">{{ .Error }}</div>{{ end }}
 
 {{ if not .Documents }}
