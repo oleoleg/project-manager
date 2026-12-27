@@ -34,8 +34,8 @@
                         </span>
                     </td>
                     <td>{{ if .HolderInfo }}{{ .HolderInfo }}{{ else }}—{{ end }}</td>
-                    <td title="{{ call $.DaysAgo .UpdatedAt }} дн. назад">
-                        {{ .UpdatedAt.Format "02.01.2006 15:04" }}
+                    <td title="{{ .UpdatedAt.Format "02.01.2006 15:04" }}">
+                        {{ call $.DaysAgo .UpdatedAt }} дн. назад
                     </td>
                 </tr>
             {{ end }}

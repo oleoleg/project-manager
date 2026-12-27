@@ -2,18 +2,22 @@
 <div class="dashboard-widget" data-category="lawyer">
     <div class="widget-header">
         <h3>📰 Лента событий. Юрист</h3>
+        <div class="stage-toggle">
+            <a href="?events=last" class="btn btn-sm {{ if eq .LawyerEventsMode "last" }}active{{ end }}">Последние по документу (10)</a>
+            <a href="?events=all" class="btn btn-sm {{ if eq .LawyerEventsMode "all" }}active{{ end }}">Все (20)</a>
+        </div>
     </div>
     <div class="widget-body">
         {{ if .LawyerEvents }}
         <table class="data-table compact-table" style="font-size:13px; width:100%;">
             <thead>
-                <tr><th>Когда</th><th>Договор</th><th>Документ</th><th>Этап</th><th>Автор</th></tr>
+                <tr><th>Когда</th><th>Договор</th><th>Документ</th><th>Этап</th><th>Кому / Где / Примечание</th><th>Автор</th></tr>
             </thead>
             <tbody>
             {{ range .LawyerEvents }}
                 <tr>
-                    <td title="{{ .CreatedAt.Format "02.01.2006 15:04" }}">
-                        {{ call $.DaysAgo .CreatedAt }} дн. назад
+                    <td title="{{ call $.DaysAgo .CreatedAt }} дн. назад">
+                        {{ .CreatedAt.Format "02.01.2006 15:04" }}
                     </td>
                     <td>
                         <a href="/contracts/{{ .ContractID }}/documents/{{ .DocumentID }}"
@@ -21,8 +25,22 @@
                             {{ .ContractID }}
                         </a>
                     </td>
-                    <td>{{ .DocTitle }}</td>
+                    <td>
+                        <a href="/contracts/{{ .ContractID }}/documents/{{ .DocumentID }}">
+                            <strong>
+                                {{ if .Number }}№ {{ .Number }}{{ end }}
+                                {{ if .DocDate }} от {{ .DocDate.Format "02.01.2006" }}{{ end }}
+                                {{ if or .Number .DocDate }} — {{ end }}
+                                {{ .DocTitle }}
+                            </strong>
+                        </a>
+                    </td>
                     <td>{{ call $.DocStageName .Stage }}</td>
+                    <td>
+                        {{ if .RecipientInfo }}{{ .RecipientInfo }}{{ end }}
+                        {{ if .Note }}<div class="muted" style="font-size:12px;">{{ .Note }}</div>{{ end }}
+                        {{ if and (not .RecipientInfo) (not .Note) }}—{{ end }}
+                    </td>
                     <td>{{ if .AuthorName }}{{ .AuthorName }}{{ else }}—{{ end }}</td>
                 </tr>
             {{ end }}

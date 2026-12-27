@@ -440,7 +440,19 @@ func (h *DashboardHandler) Index(w http.ResponseWriter, r *http.Request) {
 
 	// 15. Лента событий (юрист)
 	if widgetMap["lawyer_doc_flow_events"] {
-		events, err := h.docSvc.GetRecentDocumentEvents(r.Context(), 15)
+		mode := r.URL.Query().Get("events")
+		if mode != "all" {
+			mode = "last"
+		}
+		data["LawyerEventsMode"] = mode
+
+		var events []db.RecentDocumentEvent
+		var err error
+		if mode == "all" {
+			events, err = h.docSvc.GetRecentDocumentEvents(r.Context(), 20)
+		} else {
+			events, err = h.docSvc.GetLatestDocumentEvents(r.Context(), 10)
+		}
 		if err != nil {
 			log.Printf("dashboard: lawyer events: %v", err)
 		}

@@ -1367,3 +1367,8 @@ func (s *DocumentService) GetAttentionDocuments(ctx context.Context, limit int) 
 func (s *DocumentService) GetContractsSummary(ctx context.Context) (*db.DocumentsSummary, error) {
 	return s.repo.ContractsSummary(ctx)
 }
+
+// GetLatestDocumentEvents возвращает по одному последнему событию на документ.
+func (s *DocumentService) GetLatestDocumentEvents(ctx context.Context, limit int) ([]db.RecentDocumentEvent, error) {
+	return s.repo.ListLatestEventsPerDocument(ctx, limit)
+}

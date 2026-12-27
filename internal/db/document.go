@@ -316,7 +316,10 @@ type RecentDocumentEvent struct {
 	DocumentID       int64
 	ContractID       string
 	DocTitle         string
+	Number           string
+	DocDate          *time.Time
 	Stage            string
+	RecipientInfo    string
 	Note             string
 	AuthorName       string
 	VersionNum       int
@@ -350,11 +353,52 @@ type DocumentsSummary struct {
 	Signed    int
 }
 
+// ListLatestEventsPerDocument — по одному последнему событию для каждого документа (limit строк).
+func (r *DocumentRepo) ListLatestEventsPerDocument(ctx context.Context, limit int) ([]RecentDocumentEvent, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT * FROM (
+			SELECT DISTINCT ON (h.document_id)
+				h.created_at, h.document_id, cd.contract_id,
+				COALESCE(cd.title, ''), COALESCE(cd.number, ''), cd.doc_date,
+				h.stage, COALESCE(h.recipient_info, ''), COALESCE(h.note, ''),
+				COALESCE(u.full_name, ''), COALESCE(v.version_num, 0),
+				COALESCE(c.contract_number, ''), c.contract_date,
+				COALESCE(cp.name, '')
+			FROM document_history h
+			JOIN contract_documents cd ON cd.id = h.document_id
+			LEFT JOIN contracts c ON c.id = cd.contract_id
+			LEFT JOIN counterparties cp ON cp.id = c.counterparty_id
+			LEFT JOIN users u ON u.id = h.created_by
+			LEFT JOIN document_versions v ON v.id = h.version_id
+			ORDER BY h.document_id, h.created_at DESC
+		) sub
+		ORDER BY sub.created_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list latest document events: %w", err)
+	}
+	defer rows.Close()
+
+	var res []RecentDocumentEvent
+	for rows.Next() {
+		var e RecentDocumentEvent
+		if err := rows.Scan(&e.CreatedAt, &e.DocumentID, &e.ContractID,
+			&e.DocTitle, &e.Number, &e.DocDate, &e.Stage, &e.RecipientInfo, &e.Note,
+			&e.AuthorName, &e.VersionNum, &e.ContractNumber, &e.ContractDate, &e.CounterpartyName); err != nil {
+			return nil, err
+		}
+		res = append(res, e)
+	}
+	return res, rows.Err()
+}
+
 // ListRecentEvents — последние N записей истории документов (лента событий).
 func (r *DocumentRepo) ListRecentEvents(ctx context.Context, limit int) ([]RecentDocumentEvent, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT h.created_at, h.document_id, cd.contract_id,
-			COALESCE(cd.title, ''), h.stage, COALESCE(h.note, ''),
+			COALESCE(cd.title, ''), COALESCE(cd.number, ''), cd.doc_date,
+			h.stage, COALESCE(h.recipient_info, ''), COALESCE(h.note, ''),
 			COALESCE(u.full_name, ''), COALESCE(v.version_num, 0),
 			COALESCE(c.contract_number, ''), c.contract_date,
 			COALESCE(cp.name, '')
@@ -376,9 +420,8 @@ func (r *DocumentRepo) ListRecentEvents(ctx context.Context, limit int) ([]Recen
 	for rows.Next() {
 		var e RecentDocumentEvent
 		if err := rows.Scan(&e.CreatedAt, &e.DocumentID, &e.ContractID,
-			&e.DocTitle, &e.Stage, &e.Note, &e.AuthorName, &e.VersionNum,
-			&e.ContractNumber, &e.ContractDate, &e.CounterpartyName,
-		); err != nil {
+			&e.DocTitle, &e.Number, &e.DocDate, &e.Stage, &e.RecipientInfo, &e.Note,
+			&e.AuthorName, &e.VersionNum, &e.ContractNumber, &e.ContractDate, &e.CounterpartyName); err != nil {
 			return nil, err
 		}
 		res = append(res, e)
