@@ -8,6 +8,7 @@ set UPD=%BASE%update
 
 if not exist "%UPD%\project-manager.exe" (
     echo [ОШИБКА] Не найден %UPD%\project-manager.exe
+    if exist "%UPD%" rmdir /S /Q "%UPD%"
     exit /b 1
 )
 
@@ -26,14 +27,18 @@ echo Заменяю exe...
 copy /Y "%UPD%\project-manager.exe" "%BASE%project-manager.exe"
 if errorlevel 1 (
     echo [ОШИБКА] Не удалось заменить project-manager.exe
-    goto :restart
+    goto :cleanup
 )
 
 echo Заменяю web...
 if exist "%UPD%\web" (
-    if exist "%BASE%web" rmdir /S /Q "%BASE%web"
-    xcopy /E /I /Y /Q "%UPD%\web" "%BASE%web" >nul
+    if exist "%BASE%\web" rmdir /S /Q "%BASE%\web"
+    xcopy /E /I /Y /Q "%UPD%\web" "%BASE%\web" >nul
 )
+
+:cleanup
+echo Удаляю временную папку update...
+if exist "%UPD%" rmdir /S /Q "%UPD%"
 
 :restart
 echo Запускаю службу...

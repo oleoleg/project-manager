@@ -16,7 +16,17 @@ if not exist "go.mod" (
 
 if not exist dist mkdir dist
 
-echo [1/2] Сборка project-manager.exe (служба)...
+
+echo [1/3] Копирование web...
+if exist web (
+    xcopy /E /I /Y /Q web dist\web >nul
+) else (
+    echo [ОШИБКА] Папка web не найдена.
+    pause
+    exit /b 1
+)
+
+echo [2/3] Сборка project-manager.exe (служба)...
 set CGO_ENABLED=1
 go build -a -ldflags "-H=windowsgui" -o dist\project-manager.exe .\cmd\app
 if errorlevel 1 (
@@ -25,7 +35,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [2/2] Сборка project-manager-tray.exe (трей)...
+echo [3/3] Сборка project-manager-tray.exe (трей)...
 go build -a -ldflags "-H=windowsgui" -o dist\project-manager-tray.exe .\cmd\tray
 if errorlevel 1 (
     echo [ОШИБКА] Сборка трея не удалась.

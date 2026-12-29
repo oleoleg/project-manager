@@ -15,6 +15,10 @@ if not exist %ISCC% (
     exit /b 1
 )
 
+REM --- Очистка dist перед сборкой ---
+if exist "dist" rmdir /S /Q "dist"
+mkdir "dist"
+
 REM --- 1. Серверные бинарники ---
 call build-server.bat
 if errorlevel 1 (
@@ -30,7 +34,6 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-
 
 REM --- Получаем версии из internal/version ---
 for /f "usebackq delims=" %%A in (`go run ./cmd/versiondump server`) do set "SERVER_VER=%%A"
@@ -49,7 +52,6 @@ if "%AGENT_VER%"=="" (
 echo Версия сервера: %SERVER_VER%
 echo Версия агента:  %AGENT_VER%
 echo.
-
 
 REM --- 3. Установщик агента → dist\downloads ---
 echo [1/3] Сборка клиентского инсталлятора (Агент %AGENT_VER%)...

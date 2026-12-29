@@ -9,12 +9,32 @@ echo === Сборка обновления сервера (exe + web) ===
 echo.
 
 if not exist "go.mod" (
-    echo [ОШИБКА] go.mod не найден. Запустите скрипт из корня проекта.
+    echo [ОШИБКА] go.mod не найден.
     pause
     exit /b 1
 )
 
-REM --- Версия из internal/version/version.go через versiondump ---
+REM --- Если dist\project-manager.exe или dist\web нет — собираем сервер ---
+if not exist "dist\project-manager.exe" (
+    echo dist\project-manager.exe не найден — запускаю build-server.bat...
+    call build-server.bat
+    if errorlevel 1 (
+        echo [ОШИБКА] build-server.bat не удался.
+        pause
+        exit /b 1
+    )
+)
+if not exist "dist\web" (
+    echo dist\web не найден — запускаю build-server.bat...
+    call build-server.bat
+    if errorlevel 1 (
+        echo [ОШИБКА] build-server.bat не удался.
+        pause
+        exit /b 1
+    )
+)
+
+REM --- Версия сервера ---
 for /f "usebackq delims=" %%A in (`go run ./cmd/versiondump server`) do set "VER=%%A"
 if "%VER%"=="" (
     echo [ОШИБКА] Не удалось получить версию сервера.
@@ -25,33 +45,28 @@ echo Версия сервера: %VER%
 echo.
 
 REM --- Чистим папку dist-update ---
-echo [1/5] Очистка dist-update...
+echo [1/4] Очистка dist-update...
 if exist dist-update rmdir /S /Q dist-update
 mkdir dist-update
 
-REM --- Собираем только службу ---
-echo [2/5] Сборка project-manager.exe...
-set CGO_ENABLED=1
-go build -a -ldflags "-H=windowsgui" -o dist-update\project-manager.exe .\cmd\app
+REM --- Копируем exe и web из dist ---
+echo [2/4] Копирование exe и web...
+copy /Y "dist\project-manager.exe" "dist-update\project-manager.exe" >nul
 if errorlevel 1 (
-    echo [ОШИБКА] Сборка службы не удалась.
+    echo [ОШИБКА] Не удалось скопировать project-manager.exe.
+    pause
+    exit /b 1
+)
+xcopy /E /I /Y /Q "dist\web" "dist-update\web" >nul
+if errorlevel 1 (
+    echo [ОШИБКА] Не удалось скопировать web.
     pause
     exit /b 1
 )
 
-REM --- Копируем web ---
-echo [3/5] Копирование web...
-if exist web (
-    xcopy /E /I /Y /Q web dist-update\web >nul
-) else (
-    echo [ОШИБКА] Папка web не найдена.
-    pause
-    exit /b 1
-)
-
-REM --- Создаём zip с версией в имени ---
+REM --- Упаковка ---
 set "ARCHIVE=pm-update-%VER%.zip"
-echo [4/5] Упаковка %ARCHIVE%...
+echo [3/4] Упаковка %ARCHIVE%...
 if exist "%ARCHIVE%" del /F /Q "%ARCHIVE%"
 tar -a -c -f "%ARCHIVE%" -C dist-update .
 if errorlevel 1 (
@@ -61,7 +76,7 @@ if errorlevel 1 (
 )
 
 REM --- Удаляем промежуточную папку ---
-echo [5/5] Удаление dist-update...
+echo [4/4] Удаление dist-update...
 rmdir /S /Q dist-update
 
 echo.
