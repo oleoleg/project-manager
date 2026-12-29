@@ -4,7 +4,7 @@ package version
 
 var (
 	// Server — версия сервера (служба project-manager.exe).
-	Server = "1.0.2"
+	Server = "1.0.3"
 
 	// Agent — версия агента (pm-agent.exe / ProjectManager-Agent-Setup.exe).
 	Agent = "1.0.0"

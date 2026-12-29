@@ -1,0 +1,199 @@
+/* =====================================================
+   Настройки сервера (app_settings.html)
+   ===================================================== */
+
+/* Общий стиль для меток-строк с чекбоксом:
+   перебиваем глобальный .form label (column) -> row */
+.app-settings-inline-label {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.app-settings-inline-label input[type="number"] {
+    padding: 4px 8px;
+}
+
+.app-settings-inline-label input[type="checkbox"] {
+    width: auto !important;
+    padding: 0 !important;
+    margin: 0;
+}
+
+.app-settings-time-hour {
+    width: 60px;
+}
+
+.app-settings-time-minute {
+    width: 60px;
+}
+
+.app-settings-retention {
+    width: 70px;
+}
+
+/* Блок настроек бэкапа */
+.app-settings-backup-actions {
+    margin-bottom: 20px;
+}
+
+.app-settings-backup-form {
+    box-shadow: none;
+    padding: 0;
+    margin-bottom: 20px;
+}
+
+.app-settings-backup-form .app-settings-inline-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;        /* на узком экране перенесётся, на широком — в строку */
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 16px;
+    white-space: nowrap;
+}
+
+.app-settings-backup-form .app-settings-inline-row > label,
+.app-settings-backup-form .app-settings-inline-row > span.app-settings-inline-label {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+.app-settings-backup-form .app-settings-inline-row input[type="number"] {
+    padding: 4px 8px;
+    width: 70px;
+    text-align: center;
+}
+
+.app-settings-backup-form .app-settings-inline-row .app-settings-retention {
+    width: 80px;
+}
+
+.app-settings-backup-dir-label {
+    margin-top: 10px;
+}
+
+.app-settings-backup-title {
+    margin-bottom: 10px;
+}
+
+/* Логи */
+.app-settings-log-file {
+    margin-bottom: 12px;
+    font-size: 14px;
+}
+
+.app-settings-log-actions {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.app-settings-log-clear-form {
+    margin-left: auto;
+}
+
+.app-settings-log-settings-form {
+    margin-top: 20px;
+    border-top: 1px solid var(--border-soft);
+    padding-top: 20px;
+}
+
+.app-settings-log-settings-title {
+    margin-bottom: 10px;
+    font-size: 14px;
+    color: var(--text-mid);
+}
+
+.app-settings-log-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+/* Все label в строке логов — в строку (чекбокс слева, подпись рядом) */
+.app-settings-log-row > label {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+.app-settings-log-row input[type="checkbox"] {
+    width: auto !important;
+    padding: 0 !important;
+    margin: 0;
+}
+
+.app-settings-log-retention {
+    width: 80px;
+    padding: 4px 8px;
+}
+
+/* Аудит */
+.app-settings-audit-clean {
+    margin-bottom: 12px;
+    font-size: 14px;
+}
+
+.app-settings-audit-actions {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.app-settings-audit-clear-form {
+    margin-left: auto;
+}
+
+.app-settings-audit-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+/* Все label в строке аудита — в строку */
+.app-settings-audit-row > label {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+.app-settings-audit-row input[type="checkbox"] {
+    width: auto !important;
+    padding: 0 !important;
+    margin: 0;
+}
+
+.app-settings-audit-retention {
+    width: 80px;
+    padding: 4px 8px;
+}
+
+.app-settings-audit-clean-day {
+    width: 60px;
+    padding: 4px 8px;
+}

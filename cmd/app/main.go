@@ -32,9 +32,6 @@ import (
 	"github.com/oleoleg/project-manager/internal/version"
 )
 
-// AppVersion — версия сервера. Поднимать при релизе.
-var AppVersion = "1.0.2"
-
 // ---------------------------------------------------------------
 // Служба
 // ---------------------------------------------------------------
@@ -215,6 +212,9 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			return a / b
 		},
 		"mathAbs": func(v float64) float64 { return math.Abs(v) },
+		"mb": func(size int64) string {
+			return fmt.Sprintf("%.1f", float64(size)/1048576.0)
+		},
 		"list": func(items ...string) []string {
 			return items
 		},
@@ -303,14 +303,18 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	auditSvc := services.NewAuditService(auditRepo)
 	apiAuthSvc := services.NewAPIAuthService(userRepo)
 
+	// =====================================================
+	// 6.1. Фоновый тикер (выполняет задачи по расписанию)
+	// =====================================================
 	go func() {
-		ticker := time.NewTicker(time.Hour)
+		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
 				serverSettingsSvc.CheckAndCleanLog(ctx)
 				serverSettingsSvc.CheckAndCleanAudit(ctx)
+				serverSettingsSvc.CheckAndBackupDB(ctx)
 			case <-stopCh:
 				return
 			}
@@ -570,6 +574,9 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Get("/admin/audit", auditH.Index)
 			r.Get("/admin/audit/export", auditH.ExportExcel)
 			r.Post("/admin/server-settings/update", serverSettingsH.UploadUpdate)
+			r.Post("/admin/server-settings/backup/now", serverSettingsH.BackupNow)
+			r.Post("/admin/server-settings/backup/settings", serverSettingsH.SaveBackupSettings)
+			r.Get("/admin/server-settings/backup/download/{name}", serverSettingsH.DownloadBackup)
 
 		})
 	})

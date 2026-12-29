@@ -1,14 +1,19 @@
 {{ define "app_settings.html" }}
 {{ template "layout_header" . }}
+
+<link rel="stylesheet" href="/static/css/app_settings.css">
+
 <div class="page-header">
   <h2>Настройки сервера</h2>
-</div>
+</div> 
 
-{{ if .Flash }}<div class="flash">{{ .Flash }}</div>{{ end }}
 {{ if .Error }}<div class="error">{{ .Error }}</div>{{ end }}
 
-<div class="collapsible">
-  <div class="collapsible-header"><h3>Приложение</h3></div>
+<div class="collapsible collapsed" id="sec-app">
+  <div class="collapsible-header">
+    <h3>Приложение</h3>
+    <button type="button" class="toggle-btn" onclick="toggleSection('sec-app')">Развернуть</button>
+  </div>
   <div class="collapsible-body">
     <table class="data-table">
       <tbody>
@@ -27,8 +32,11 @@
   </div>
 </div>
 
-<div class="collapsible">
-  <div class="collapsible-header"><h3>Обновление серверной части</h3></div>
+<div class="collapsible collapsed" id="sec-update">
+  <div class="collapsible-header">
+    <h3>Обновление серверной части</h3>
+    <button type="button" class="toggle-btn" onclick="toggleSection('sec-update')">Развернуть</button>
+  </div>
   <div class="collapsible-body">
     <p style="margin-bottom:12px;">
       Текущая версия: <strong>{{ .S.AppVersion }}</strong>
@@ -45,8 +53,11 @@
   </div>
 </div>
 
-<div class="collapsible">
-  <div class="collapsible-header"><h3>PostgreSQL (только чтение)</h3></div>
+<div class="collapsible collapsed" id="sec-pg">
+  <div class="collapsible-header">
+    <h3>PostgreSQL</h3>
+    <button type="button" class="toggle-btn" onclick="toggleSection('sec-pg')">Развернуть</button>
+  </div>
   <div class="collapsible-body">
     <table class="data-table">
       <tbody>
@@ -61,8 +72,73 @@
   </div>
 </div>
 
-<div class="collapsible">
-  <div class="collapsible-header"><h3>Рапорты сотрудников</h3></div>
+<div class="collapsible collapsed" id="sec-backup">
+  <div class="collapsible-header">
+    <h3>Резервное копирование БД</h3>
+    <button type="button" class="toggle-btn" onclick="toggleSection('sec-backup')">Развернуть</button>
+  </div>
+  <div class="collapsible-body">
+
+    <form method="post" action="/admin/server-settings/backup/now" class="app-settings-backup-actions">
+      <button type="submit" class="btn btn-primary">Сделать бэкап сейчас</button>
+    </form>
+
+    <form method="post" action="/admin/server-settings/backup/settings" class="form app-settings-backup-form">
+      <div class="app-settings-inline-row">
+        <label class="inline-checkbox app-settings-inline-label">
+          <input type="checkbox" name="backup_enabled" {{ if .BackupSettings.Enabled }}checked{{ end }}>
+          Включить авто-бэкап
+        </label>
+        <span class="app-settings-inline-label">
+          Время:
+          <input type="number" name="backup_hour" min="0" max="23" value="{{ .BackupSettings.Hour }}" class="app-settings-time-hour"> :
+          <input type="number" name="backup_minute" min="0" max="59" value="{{ .BackupSettings.Minute }}" class="app-settings-time-minute">
+        </span>
+        <label class="app-settings-inline-label">
+          Хранить последних:
+          <input type="number" name="backup_retention" min="0" value="{{ .BackupSettings.Retention }}" class="app-settings-retention">
+        </label>
+      </div>
+      <label class="app-settings-backup-dir-label">
+        Папка для бэкапов
+        <input type="text" name="backup_dir" value="{{ .BackupSettings.Dir }}" placeholder="C:\Backups\project-manager">
+      </label>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Сохранить настройки</button>
+      </div>
+    </form>
+
+    <h4 class="app-settings-backup-title">Последние бэкапы</h4>
+    {{ if .Backups }}
+    <table class="data-table">
+      <thead>
+        <tr><th>Файл</th><th>Размер</th><th>Дата</th><th class="actions">Действия</th></tr>
+      </thead>
+      <tbody>
+        {{ range .Backups }}
+        <tr>
+          <td>{{ .Name }}</td>
+          <td>{{ mb .Size }} МБ</td>
+          <td>{{ .ModTime.Format "02.01.2006 15:04" }}</td>
+          <td class="actions">
+            <a href="/admin/server-settings/backup/download/{{ .Name }}" class="btn btn-sm">Скачать</a>
+          </td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+    {{ else }}
+      <p class="muted">Бэкапов пока нет.</p>
+    {{ end }}
+
+  </div>
+</div>
+
+<div class="collapsible collapsed" id="sec-reports">
+  <div class="collapsible-header">
+    <h3>Рапорты сотрудников</h3>
+    <button type="button" class="toggle-btn" onclick="toggleSection('sec-reports')">Развернуть</button>
+  </div>
   <div class="collapsible-body">
     <form method="post" action="/admin/server-settings/reports-url" class="form">
       <label for="reports_api_url">REPORTS_API_URL
@@ -77,76 +153,77 @@
   </div>
 </div>
 
-<div class="collapsible">
-  <div class="collapsible-header"><h3>Логи приложения</h3></div>
+<div class="collapsible collapsed" id="sec-logs">
+  <div class="collapsible-header">
+    <h3>Логи приложения</h3>
+    <button type="button" class="toggle-btn" onclick="toggleSection('sec-logs')">Свернуть</button>
+  </div>
   <div class="collapsible-body">
-    <p style="margin-bottom: 12px; font-size: 14px;">
+    <p class="app-settings-log-file">
       Файл: <code class="server-path">logs/project-manager.log</code>
     </p>
-    
-    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+
+    <div class="app-settings-log-actions">
       <a href="/admin/server-settings/log" target="_blank" class="btn btn-primary">Открыть в браузере</a>
       <a href="/admin/server-settings/log/download" class="btn btn-ghost-dark">Скачать файл</a>
-      
-      <form method="post" action="/admin/server-settings/log/clear" style="margin-left: auto;" onsubmit="return confirm('Очистить лог? Это действие необратимо.');">
+
+      <form method="post" action="/admin/server-settings/log/clear" class="app-settings-log-clear-form" onsubmit="return confirm('Очистить лог? Это действие необратимо.');">
         <button type="submit" class="btn btn-danger">Очистить сейчас</button>
       </form>
     </div>
 
-    <form method="post" action="/admin/server-settings/log/settings" class="form" style="margin-top: 20px; border-top: 1px solid var(--border-soft); padding-top: 20px;">
-        <h4 style="margin-bottom: 10px; font-size: 14px; color: var(--text-mid);">Автоматическая очистка</h4>
-        
-        <!-- Общая строка для чекбокса и поля -->
-        <div style="display: flex; align-items: center; gap: 24px; margin-bottom: 16px;">
-            
-            <!-- Чекбокс. display: flex и flex-direction: row перебивают глобальный стиль .form label -->
-            <label class="inline-checkbox" style="display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer; margin: 0;">
-            <input type="checkbox" name="auto_clean_enabled" {{ if .LogSettings.AutoCleanEnabled }}checked{{ end }}>
-            Включить автоочистку
+    <form method="post" action="/admin/server-settings/log/settings" class="form app-settings-log-settings-form">
+        <h4 class="app-settings-log-settings-title">Автоматическая очистка</h4>
+
+        <div class="app-settings-log-row">
+            <label class="inline-checkbox app-settings-inline-label">
+              <input type="checkbox" name="auto_clean_enabled" {{ if .LogSettings.AutoCleanEnabled }}checked{{ end }}>
+              Включить автоочистку
             </label>
-            
-            <!-- Поле ввода -->
-            <label style="display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; white-space: nowrap;">
-            Хранить логи (дней):
-            <input type="number" id="retention_days" name="retention_days" min="1" value="{{ .LogSettings.RetentionDays }}" style="width: 80px; padding: 4px 8px;">
+
+            <label class="app-settings-inline-label" style="white-space: nowrap;">
+              Хранить логи (дней):
+              <input type="number" id="retention_days" name="retention_days" min="1" value="{{ .LogSettings.RetentionDays }}" class="app-settings-log-retention">
             </label>
-            
         </div>
 
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">Сохранить настройки</button>
         </div>
-        </form>
+    </form>
   </div>
 </div>
 
-<div class="collapsible">
-  <div class="collapsible-header"><h3>Журнал аудита</h3></div>
+<div class="collapsible collapsed" id="sec-audit">
+  <div class="collapsible-header">
+    <h3>Журнал аудита</h3>
+    <button type="button" class="toggle-btn" onclick="toggleSection('sec-audit')">Развернуть</button>
+  </div>
   <div class="collapsible-body">
-    <p style="margin-bottom: 12px; font-size: 14px;">
+    <p class="app-settings-audit-clean">
       Последняя очистка: <strong>{{ if .AuditLastClean }}{{ .AuditLastClean }}{{ else }}ещё не выполнялась{{ end }}</strong>
     </p>
-    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+    <div class="app-settings-audit-actions">
       <a href="/admin/audit" class="btn btn-primary">Открыть журнал аудита</a>
 
-      <form method="post" action="/admin/server-settings/audit/clear" style="margin-left: auto;" onsubmit="return confirm('Очистить журнал аудита? Будут удалены записи старше 1 дня.');">
+      <form method="post" action="/admin/server-settings/audit/clear" class="app-settings-audit-clear-form" onsubmit="return confirm('Очистить журнал аудита? Будут удалены записи старше 1 дня.');">
         <button type="submit" class="btn btn-danger">Очистить сейчас</button>
       </form>
     </div>
 
     <form method="post" action="/admin/server-settings/audit/settings" class="form">
-      <div style="display: flex; align-items: center; gap: 24px; margin-bottom: 16px;">
-        <label class="inline-checkbox" style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
+      <div class="app-settings-audit-row">
+        <label class="inline-checkbox app-settings-inline-label">
           <input type="checkbox" name="auto_clean_audit_enabled" {{ if .AuditSettings.AutoCleanEnabled }}checked{{ end }}>
           Включить автоочистку аудита
         </label>
-        <label style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
+        <label class="app-settings-inline-label">
           Хранить (дней):
-          <input type="number" name="audit_retention_days" min="1" value="{{ .AuditSettings.RetentionDays }}" style="width: 80px; padding: 4px 8px;">
+          <input type="number" name="audit_retention_days" min="1" value="{{ .AuditSettings.RetentionDays }}" class="app-settings-audit-retention">
         </label>
-        <label style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
+        <label class="app-settings-inline-label">
           День месяца:
-          <input type="number" name="audit_clean_day" min="1" max="28" value="{{ .AuditSettings.CleanDay }}" style="width: 60px; padding: 4px 8px;">
+          <input type="number" name="audit_clean_day" min="1" max="28" value="{{ .AuditSettings.CleanDay }}" class="app-settings-audit-clean-day">
         </label>
       </div>
       <div class="form-actions">
@@ -156,8 +233,11 @@
   </div>
 </div>
 
-<div class="collapsible">
-  <div class="collapsible-header"><h3>Шаблоны договоров</h3></div>
+<div class="collapsible collapsed" id="sec-docx">
+  <div class="collapsible-header">
+    <h3>Шаблоны договоров</h3>
+    <button type="button" class="toggle-btn" onclick="toggleSection('sec-docx')">Развернуть</button>
+  </div>
   <div class="collapsible-body">
     <form method="post" action="/admin/server-settings/docx-contracts-dir" class="form">
       <label for="docx_contracts_dir">DOCX_CONTRACTS_DIR

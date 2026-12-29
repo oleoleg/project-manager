@@ -2,9 +2,12 @@ package services
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -92,6 +95,16 @@ func (s *ServerSettingsService) Snapshot() ServerSettingsSnapshot {
 		AgentVersion: version.Agent,
 		TrayVersion:  version.Tray,
 	}
+}
+
+// --- Резервное копирование БД ---
+
+type BackupSettings struct {
+	Enabled   bool
+	Hour      int // 0..23
+	Minute    int // 0..59
+	Retention int // сколько последних файлов хранить (0 = не удалять)
+	Dir       string
 }
 
 // --- Логи ---
@@ -292,4 +305,186 @@ func (s *ServerSettingsService) SetDocxContractsDir(ctx context.Context, v strin
 	s.docxContractsDir = v
 	s.mu.Unlock()
 	return nil
+}
+
+func (s *ServerSettingsService) GetBackupSettings(ctx context.Context) BackupSettings {
+	res := BackupSettings{
+		Hour:      2,
+		Minute:    0,
+		Retention: 7,
+		Dir:       filepath.Join(s.baseDir, "backups"),
+	}
+	if v, err := s.repo.Get(ctx, "BACKUP_ENABLED"); err == nil && v == "true" {
+		res.Enabled = true
+	}
+	if v, err := s.repo.Get(ctx, "BACKUP_HOUR"); err == nil {
+		if h, err := strconv.Atoi(v); err == nil && h >= 0 && h <= 23 {
+			res.Hour = h
+		}
+	}
+	if v, err := s.repo.Get(ctx, "BACKUP_MINUTE"); err == nil {
+		if m, err := strconv.Atoi(v); err == nil && m >= 0 && m <= 59 {
+			res.Minute = m
+		}
+	}
+	if v, err := s.repo.Get(ctx, "BACKUP_RETENTION"); err == nil {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			res.Retention = n
+		}
+	}
+	if v, err := s.repo.Get(ctx, "BACKUP_DIR"); err == nil && strings.TrimSpace(v) != "" {
+		res.Dir = strings.TrimSpace(v)
+	}
+	return res
+}
+
+func (s *ServerSettingsService) SetBackupSettings(ctx context.Context, en bool, hour, minute, retention int, dir string) error {
+	if hour < 0 || hour > 23 {
+		hour = 2
+	}
+	if minute < 0 || minute > 59 {
+		minute = 0
+	}
+	if retention < 0 {
+		retention = 7
+	}
+	enStr := "false"
+	if en {
+		enStr = "true"
+	}
+	if err := s.repo.Set(ctx, "BACKUP_ENABLED", enStr); err != nil {
+		return err
+	}
+	if err := s.repo.Set(ctx, "BACKUP_HOUR", strconv.Itoa(hour)); err != nil {
+		return err
+	}
+	if err := s.repo.Set(ctx, "BACKUP_MINUTE", strconv.Itoa(minute)); err != nil {
+		return err
+	}
+	if err := s.repo.Set(ctx, "BACKUP_RETENTION", strconv.Itoa(retention)); err != nil {
+		return err
+	}
+	return s.repo.Set(ctx, "BACKUP_DIR", strings.TrimSpace(dir))
+}
+
+// BackupFile — информация о файле бэкапа для списка в UI.
+type BackupFile struct {
+	Name    string
+	Size    int64
+	ModTime time.Time
+}
+
+// ListBackups возвращает список файлов бэкапов в папке (новые сверху).
+func (s *ServerSettingsService) ListBackups(ctx context.Context) ([]BackupFile, error) {
+	st := s.GetBackupSettings(ctx)
+	entries, err := os.ReadDir(st.Dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var res []BackupFile
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if !strings.HasPrefix(e.Name(), "project_manager_") || !strings.HasSuffix(e.Name(), ".backup") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		res = append(res, BackupFile{Name: e.Name(), Size: info.Size(), ModTime: info.ModTime()})
+	}
+	sort.Slice(res, func(i, j int) bool { return res[i].ModTime.After(res[j].ModTime) })
+	return res, nil
+}
+
+// BackupNow запускает pg_dump и сохраняет файл в папку бэкапов.
+// Возвращает имя созданного файла.
+func (s *ServerSettingsService) BackupNow(ctx context.Context) (string, error) {
+	st := s.GetBackupSettings(ctx)
+	if err := os.MkdirAll(st.Dir, 0755); err != nil {
+		return "", fmt.Errorf("не удалось создать папку бэкапов: %w", err)
+	}
+	fileName := "project_manager_" + time.Now().Format("2006-01-02_150405") + ".backup"
+	fullPath := filepath.Join(st.Dir, fileName)
+
+	args := []string{
+		"-h", s.cfg.DBHost,
+		"-p", s.cfg.DBPort,
+		"-U", s.cfg.DBUser,
+		"-Fc",
+		"-f", fullPath,
+		s.cfg.DBName,
+	}
+	pgDump := s.cfg.PGDumpPath
+	if pgDump == "" {
+		pgDump = "pg_dump" // fallback: искать в PATH
+	}
+	cmd := exec.CommandContext(ctx, pgDump, args...)
+	cmd.Env = append(os.Environ(), "PGPASSWORD="+s.cfg.DBPassword)
+
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		// удалить недописанный файл
+		_ = os.Remove(fullPath)
+		return "", fmt.Errorf("pg_dump: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+
+	// Ротация: оставить последние Retention файлов
+	s.rotateBackups(st)
+
+	return fileName, nil
+}
+
+// rotateBackups удаляет старые файлы, оставляя последние retention.
+func (s *ServerSettingsService) rotateBackups(st BackupSettings) {
+	if st.Retention <= 0 {
+		return
+	}
+	entries, err := os.ReadDir(st.Dir)
+	if err != nil {
+		return
+	}
+	var files []os.DirEntry
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), "project_manager_") && strings.HasSuffix(e.Name(), ".backup") {
+			files = append(files, e)
+		}
+	}
+	if len(files) <= st.Retention {
+		return
+	}
+	// сортируем по имени (в имени — дата/время, так что лексикографически = хронологически)
+	sort.Slice(files, func(i, j int) bool { return files[i].Name() < files[j].Name() })
+	for i := 0; i < len(files)-st.Retention; i++ {
+		_ = os.Remove(filepath.Join(st.Dir, files[i].Name()))
+	}
+}
+
+// CheckAndBackupDB — вызывается тикером раз в час: если включено и время совпало — делает бэкап.
+func (s *ServerSettingsService) CheckAndBackupDB(ctx context.Context) {
+	st := s.GetBackupSettings(ctx)
+	if !st.Enabled {
+		return
+	}
+	now := time.Now()
+	if now.Hour() != st.Hour || now.Minute() < st.Minute {
+		return
+	}
+	// чтобы не запускать дважды в течение одной минуты — храним последнюю дату бэкапа
+	last, _ := s.repo.Get(ctx, "BACKUP_LAST_DATE")
+	today := now.Format("2006-01-02")
+	if last == today {
+		return
+	}
+	if _, err := s.BackupNow(ctx); err != nil {
+		log.Printf("backup: auto: %v", err)
+		return
+	}
+	_ = s.repo.Set(ctx, "BACKUP_LAST_DATE", today)
+	log.Printf("backup: auto done (%s)", today)
 }

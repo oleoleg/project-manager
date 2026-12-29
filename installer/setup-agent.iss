@@ -9,7 +9,7 @@
 [Setup]
 AppName=Project Manager Agent
 AppVersion={#MyAppVersion}
-AppPublisher=Your Company
+AppPublisher=LTD SKTZ (by Shiryaev O.L.)
 ; Ставим в LOCALAPPDATA, чтобы не требовать прав администратора
 DefaultDirName={localappdata}\Project Manager Agent
 DefaultGroupName=Project Manager Agent

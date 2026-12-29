@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-// Сворачивание секций (используется на contract_show.html).
+// Сворачивание секций.
 window.toggleSection = function (id) {
     const sec = document.getElementById(id);
     if (!sec) return;
@@ -33,3 +33,10 @@ window.toggleSection = function (id) {
 };
 
 
+document.addEventListener('click', function (e) {
+    const header = e.target.closest('.collapsible-header');
+    if (!header) return;
+    if (e.target.closest('button, a, input, select, textarea')) return;
+    const sec = header.closest('.collapsible');
+    if (sec && sec.id) window.toggleSection(sec.id);
+});

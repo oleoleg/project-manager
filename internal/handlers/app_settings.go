@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/oleoleg/project-manager/internal/models"
 	"github.com/oleoleg/project-manager/internal/services"
 )
@@ -44,6 +45,10 @@ func (h *ServerSettingsHandler) Index(w http.ResponseWriter, r *http.Request) {
 	} else {
 		data["AgentInstallerPath"] = "(не найден)"
 	}
+	data["BackupSettings"] = h.svc.GetBackupSettings(r.Context())
+	backups, _ := h.svc.ListBackups(r.Context())
+	data["Backups"] = backups
+
 	RenderTemplate(w, h.tmpl, "app_settings.html", data)
 }
 
@@ -331,4 +336,65 @@ func unzipToDir(src io.Reader, destDir string) error {
 		}
 	}
 	return nil
+}
+
+// BackupNow — кнопка «Сделать бэкап сейчас».
+func (h *ServerSettingsHandler) BackupNow(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	name, err := h.svc.BackupNow(ctx)
+	if err != nil {
+		log.Printf("backup now: %v", err)
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Ошибка бэкапа: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionCreate, models.AuditEntityServerSettings, "db_backup", map[string]any{"file": name})
+	}
+	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape("Бэкап создан: "+name), http.StatusSeeOther)
+}
+
+// SaveBackupSettings — сохранение настроек авто-бэкапа.
+func (h *ServerSettingsHandler) SaveBackupSettings(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	enabled := r.FormValue("backup_enabled") == "on"
+	hour, _ := strconv.Atoi(r.FormValue("backup_hour"))
+	minute, _ := strconv.Atoi(r.FormValue("backup_minute"))
+	retention, _ := strconv.Atoi(r.FormValue("backup_retention"))
+	dir := strings.TrimSpace(r.FormValue("backup_dir"))
+	if err := h.svc.SetBackupSettings(r.Context(), enabled, hour, minute, retention, dir); err != nil {
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Не удалось сохранить настройки бэкапа"), http.StatusSeeOther)
+		return
+	}
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityServerSettings, "backup_settings", map[string]any{
+			"enabled": enabled, "hour": hour, "minute": minute, "retention": retention, "dir": dir,
+		})
+	}
+	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape("Настройки бэкапа сохранены"), http.StatusSeeOther)
+}
+
+// DownloadBackup — скачать файл бэкапа.
+func (h *ServerSettingsHandler) DownloadBackup(w http.ResponseWriter, r *http.Request) {
+	name := chi.URLParam(r, "name")
+	// защита от path traversal
+	if name == "" || strings.Contains(name, "/") || strings.Contains(name, "\\") || strings.Contains(name, "..") {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	st := h.svc.GetBackupSettings(r.Context())
+	fullPath := filepath.Join(st.Dir, name)
+	f, err := os.Open(fullPath)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
+	http.ServeContent(w, r, name, info.ModTime(), f)
 }

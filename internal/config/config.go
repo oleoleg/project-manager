@@ -19,6 +19,7 @@ type Config struct {
 	DBPassword string
 	DBName     string
 	DBSSLMode  string
+	PGDumpPath string
 
 	SessionSecret string
 
@@ -47,14 +48,16 @@ func Load() (*Config, error) {
 	_ = godotenv.Load() // CWD — сработает, если первого не хватило
 
 	cfg := &Config{
-		AppEnv:        getEnv("APP_ENV", "local"),
-		HTTPPort:      getEnv("HTTP_PORT", "8080"),
-		DBHost:        getEnv("DB_HOST", "localhost"),
-		DBPort:        getEnv("DB_PORT", "5432"),
-		DBUser:        getEnv("DB_USER", "postgres"),
-		DBPassword:    getEnv("DB_PASSWORD", "postgres"),
-		DBName:        getEnv("DB_NAME", "project_manager"),
-		DBSSLMode:     getEnv("DB_SSLMODE", "disable"),
+		AppEnv:     getEnv("APP_ENV", "local"),
+		HTTPPort:   getEnv("HTTP_PORT", "8080"),
+		DBHost:     getEnv("DB_HOST", "localhost"),
+		DBPort:     getEnv("DB_PORT", "5432"),
+		DBUser:     getEnv("DB_USER", "postgres"),
+		DBPassword: getEnv("DB_PASSWORD", "postgres"),
+		DBName:     getEnv("DB_NAME", "project_manager"),
+		DBSSLMode:  getEnv("DB_SSLMODE", "disable"),
+		PGDumpPath: getEnv("PG_DUMP_PATH", ""),
+
 		SessionSecret: getEnv("SESSION_SECRET", ""),
 
 		BootstrapAdminUsername: getEnv("BOOTSTRAP_ADMIN_USERNAME", ""),
