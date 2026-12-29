@@ -2,9 +2,13 @@
 ; Project Manager — инсталлятор СЕРВЕРА (Служба + Трей)
 ; ============================================================
 
+#ifndef MyAppVersion
+  #define MyAppVersion "0.0.0"
+#endif
+
 [Setup]
 AppName=Project Manager Server
-AppVersion=1.0.0
+AppVersion={#MyAppVersion}
 AppPublisher=Your Company
 DefaultDirName={autopf}\Project Manager
 DefaultGroupName=Project Manager

@@ -14,25 +14,13 @@ if not exist "go.mod" (
     exit /b 1
 )
 
-REM --- Версия из .env.production, иначе из .env, иначе аргумент ---
-set "VER="
-if exist ".env.production" (
-    for /f "usebackq tokens=1,* delims==" %%A in (".env.production") do (
-        if /I "%%A"=="PM_SERVER_VERSION" set "VER=%%B"
-    )
-)
-if "%VER%"=="" if exist ".env" (
-    for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
-        if /I "%%A"=="PM_SERVER_VERSION" set "VER=%%B"
-    )
-)
-if not "%~1"=="" set "VER=%~1"
+REM --- Версия из internal/version/version.go через versiondump ---
+for /f "usebackq delims=" %%A in (`go run ./cmd/versiondump server`) do set "VER=%%A"
 if "%VER%"=="" (
-    echo [ОШИБКА] Не задана PM_SERVER_VERSION в .env.production / .env
+    echo [ОШИБКА] Не удалось получить версию сервера.
     pause
     exit /b 1
 )
-
 echo Версия сервера: %VER%
 echo.
 
@@ -44,7 +32,7 @@ mkdir dist-update
 REM --- Собираем только службу ---
 echo [2/5] Сборка project-manager.exe...
 set CGO_ENABLED=1
-go build -a -ldflags "-H=windowsgui -X main.AppVersion=%VER%" -o dist-update\project-manager.exe .\cmd\app
+go build -a -ldflags "-H=windowsgui" -o dist-update\project-manager.exe .\cmd\app
 if errorlevel 1 (
     echo [ОШИБКА] Сборка службы не удалась.
     pause
@@ -65,7 +53,7 @@ REM --- Создаём zip с версией в имени ---
 set "ARCHIVE=pm-update-%VER%.zip"
 echo [4/5] Упаковка %ARCHIVE%...
 if exist "%ARCHIVE%" del /F /Q "%ARCHIVE%"
-powershell -NoProfile -Command "Compress-Archive -Path 'dist-update\*' -DestinationPath '%ARCHIVE%' -Force"
+tar -a -c -f "%ARCHIVE%" -C dist-update .
 if errorlevel 1 (
     echo [ОШИБКА] Не удалось создать архив.
     pause
@@ -80,4 +68,3 @@ echo.
 echo === Готово ===
 echo Архив: %ARCHIVE%  (project-manager.exe + web\)
 echo.
-pause

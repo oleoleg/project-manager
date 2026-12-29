@@ -2,15 +2,19 @@
 ; Project Manager — инсталлятор КЛИЕНТА (Только Агент)
 ; ============================================================
 
+#ifndef MyAppVersion
+  #define MyAppVersion "0.0.0"
+#endif
+
 [Setup]
 AppName=Project Manager Agent
-AppVersion=1.0.0
+AppVersion={#MyAppVersion}
 AppPublisher=Your Company
 ; Ставим в LOCALAPPDATA, чтобы не требовать прав администратора
 DefaultDirName={localappdata}\Project Manager Agent
 DefaultGroupName=Project Manager Agent
 DisableProgramGroupPage=yes
-OutputDir=..\dist
+OutputDir=..\dist\downloads
 OutputBaseFilename=ProjectManager-Agent-Setup
 Compression=lzma2
 SolidCompression=yes
