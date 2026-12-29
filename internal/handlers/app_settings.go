@@ -1,11 +1,16 @@
 package handlers
 
 import (
+	"archive/zip"
+	"bytes"
+	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -198,4 +203,132 @@ func (h *ServerSettingsHandler) SaveDocxContractsDir(w http.ResponseWriter, r *h
 		})
 	}
 	http.Redirect(w, r, "/admin/server-settings?flash="+url.QueryEscape("Папка шаблонов договоров сохранена"), http.StatusSeeOther)
+}
+
+// UploadUpdate принимает zip с новой сборкой (project-manager.exe + web/),
+// распаковывает во временную папку <baseDir>\update и запускает update.bat.
+func (h *ServerSettingsHandler) UploadUpdate(w http.ResponseWriter, r *http.Request) {
+	// Лимит 200 МБ
+	if err := r.ParseMultipartForm(200 << 20); err != nil {
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Архив слишком большой (макс. 200 МБ)"), http.StatusSeeOther)
+		return
+	}
+
+	file, header, err := r.FormFile("update_zip")
+	if err != nil {
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Выберите архив обновления"), http.StatusSeeOther)
+		return
+	}
+	defer file.Close()
+
+	if !strings.HasSuffix(strings.ToLower(header.Filename), ".zip") {
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Нужен .zip архив"), http.StatusSeeOther)
+		return
+	}
+
+	// Временная папка обновления: <baseDir>\update
+	updDir := filepath.Join(h.baseDir, "update")
+	if err := os.RemoveAll(updDir); err != nil {
+		log.Printf("update: remove old upd dir: %v", err)
+	}
+	if err := os.MkdirAll(updDir, 0755); err != nil {
+		log.Printf("update: mkdir upd dir: %v", err)
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Не удалось создать папку обновления"), http.StatusSeeOther)
+		return
+	}
+
+	// Распаковка zip
+	if err := unzipToDir(file, updDir); err != nil {
+		log.Printf("update: unzip: %v", err)
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Ошибка распаковки архива: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+
+	// Проверка, что внутри есть project-manager.exe
+	if _, err := os.Stat(filepath.Join(updDir, "project-manager.exe")); err != nil {
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("В архиве нет project-manager.exe"), http.StatusSeeOther)
+		return
+	}
+
+	// Запускаем update.bat (он остановит службу, заменит файлы, запустит службу)
+	batPath := filepath.Join(h.baseDir, "update.bat")
+	if _, err := os.Stat(batPath); err != nil {
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Не найден update.bat в папке установки"), http.StatusSeeOther)
+		return
+	}
+
+	cmd := exec.Command("cmd", "/C", batPath)
+	cmd.Dir = h.baseDir
+	// Не ждём завершения — служба будет перезапущена, соединение прервётся.
+	if err := cmd.Start(); err != nil {
+		log.Printf("update: start update.bat: %v", err)
+		http.Redirect(w, r, "/admin/server-settings?error="+url.QueryEscape("Не удалось запустить обновление"), http.StatusSeeOther)
+		return
+	}
+	go func() { _ = cmd.Wait() }()
+
+	// Аудит
+	if h.auditSvc != nil {
+		LogAudit(r, h.auditSvc, models.AuditActionUpdate, models.AuditEntityServerSettings, "app_update", map[string]any{
+			"file": header.Filename,
+		})
+	}
+
+	// Отвечаем сразу: служба перезапустится, страница обновится через несколько секунд.
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, `<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Обновление…</title></head>
+<body style="font-family:sans-serif;padding:24px;">
+<h3>Обновление запущено</h3>
+<p>Служба будет перезапущена. Через несколько секунд откройте <a href="/admin/server-settings">Настройки сервера</a> и проверьте версию.</p>
+<script>setTimeout(function(){ window.location.href = '/admin/server-settings'; }, 8000);</script>
+</body></html>`)
+}
+
+// unzipToDir распаковывает zip-архив в указанную папку (с защитой от path traversal).
+func unzipToDir(src io.Reader, destDir string) error {
+	// Читаем весь поток в память (архив до 200 МБ) — для простоты.
+	// Можно использовать zip.NewReader напрямую с ReaderAt, если размер большой.
+	data, err := io.ReadAll(src)
+	if err != nil {
+		return err
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return err
+	}
+
+	destDir = filepath.Clean(destDir)
+	for _, f := range zr.File {
+		// Защита от path traversal (../)
+		target := filepath.Join(destDir, f.Name)
+		if !strings.HasPrefix(filepath.Clean(target), destDir+string(filepath.Separator)) && filepath.Clean(target) != destDir {
+			return fmt.Errorf("недопустимый путь в архиве: %s", f.Name)
+		}
+		if f.FileInfo().IsDir() {
+			if err := os.MkdirAll(target, 0755); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			return err
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		out, err := os.Create(target)
+		if err != nil {
+			rc.Close()
+			return err
+		}
+		_, err = io.Copy(out, rc)
+		out.Close()
+		rc.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

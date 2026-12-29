@@ -29,7 +29,11 @@ import (
 	mw "github.com/oleoleg/project-manager/internal/middleware"
 	"github.com/oleoleg/project-manager/internal/models"
 	"github.com/oleoleg/project-manager/internal/services"
+	"github.com/oleoleg/project-manager/internal/version"
 )
+
+// AppVersion — версия сервера. Поднимать при релизе.
+var AppVersion = "1.0.2"
 
 // ---------------------------------------------------------------
 // Служба
@@ -85,7 +89,7 @@ func startHTTPServer(stopCh <-chan struct{}) {
 	log.SetOutput(out)
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 
-	log.Println("=== Project Manager starting ===")
+	log.Printf("=== Project Manager starting (version %s) ===", version.Server)
 
 	// =====================================================
 	// 2. Конфигурация
@@ -565,6 +569,8 @@ func startHTTPServer(stopCh <-chan struct{}) {
 			r.Post("/admin/server-settings/docx-contracts-dir", serverSettingsH.SaveDocxContractsDir)
 			r.Get("/admin/audit", auditH.Index)
 			r.Get("/admin/audit/export", auditH.ExportExcel)
+			r.Post("/admin/server-settings/update", serverSettingsH.UploadUpdate)
+
 		})
 	})
 

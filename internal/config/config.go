@@ -28,6 +28,10 @@ type Config struct {
 
 	ReportsAPIURL    string
 	DocxContractsDir string
+
+	PMServerVersion string
+	PMAgentVersion  string
+	PMTrayVersion   string
 }
 
 // Load читает .env (если есть) и переменные окружения.

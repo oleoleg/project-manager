@@ -1,5 +1,5 @@
 ; ============================================================
-; Project Manager — инсталлятор СЕРВЕРА (Служба + Трей + Агент)
+; Project Manager — инсталлятор СЕРВЕРА (Служба + Трей)
 ; ============================================================
 
 [Setup]
@@ -27,20 +27,16 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Source: "..\dist\project-manager.exe";       DestDir: "{app}"; Flags: ignoreversion
 ; Трей
 Source: "..\dist\project-manager-tray.exe";  DestDir: "{app}"; Flags: ignoreversion
-; Агент (нужен локально для открытия папок)
-Source: "..\dist\pm-agent.exe";              DestDir: "{app}"; Flags: ignoreversion
 ; Статика и шаблоны
 Source: "..\dist\web\*";                     DestDir: "{app}\web"; Flags: ignoreversion recursesubdirs createallsubdirs
+; bat-файл обновления
+Source: "..\installer\update.bat";           DestDir: "{app}"; Flags: ignoreversion
+; Установщик агента (для скачивания пользователями через /download/agent)
+Source: "..\dist\downloads\ProjectManager-Agent-Setup.exe"; DestDir: "{app}\downloads"; Flags: ignoreversion
 
 [Dirs]
 ; Папка для логов — создаём заранее, с правом записи для всех
 Name: "{app}\logs"; Permissions: users-modify
-
-[Registry]
-; Регистрация URL-протокола pm-agent://
-Root: HKCR; Subkey: "pm-agent"; ValueType: string; ValueName: ""; ValueData: "URL:Project Manager Agent Protocol"; Flags: uninsdeletekey
-Root: HKCR; Subkey: "pm-agent"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey
-Root: HKCR; Subkey: "pm-agent\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\pm-agent.exe"" ""%1"""; Flags: uninsdeletekey
 
 [Run]
 ; 1. Установка службы
@@ -48,11 +44,7 @@ Filename: "{app}\project-manager.exe"; Parameters: "-install"; \
     StatusMsg: "Установка службы..."; \
     Flags: runhidden waituntilterminated
 
-; 2. Запуск Агента (чтобы кнопки открытия папок работали)
-Filename: "{app}\pm-agent.exe"; \
-    Flags: nowait runhidden
-
-; 3. Запуск трея
+; 2. Запуск трея
 Filename: "{app}\project-manager-tray.exe"; \
     Description: "Запустить Project Manager Server"; \
     Flags: nowait postinstall skipifsilent
@@ -61,11 +53,7 @@ Filename: "{app}\project-manager-tray.exe"; \
 Filename: "taskkill.exe"; Parameters: "/F /IM project-manager-tray.exe"; \
     Flags: runhidden waituntilterminated; \
     RunOnceId: "KillTray"
-    
-Filename: "taskkill.exe"; Parameters: "/F /IM pm-agent.exe"; \
-    Flags: runhidden waituntilterminated; \
-    RunOnceId: "KillAgent"
-    
+
 Filename: "{app}\project-manager.exe"; Parameters: "-remove"; \
     Flags: runhidden waituntilterminated; \
     RunOnceId: "RemoveService"
@@ -126,7 +114,7 @@ begin
     'Укажите адрес API сервера Рапортов сотрудников',
     'Этот адрес будет использоваться для интеграции с базой данных Рапортов. Позже его можно изменить в настройках сервера.');
   ReportsPage.Add('URL Сервера Рапортов:', False);
-  
+
   ReportsPage.Values[0] := 'http://192.168.0.200:8005/reports/api/database';
 end;
 
@@ -162,7 +150,7 @@ begin
       'BOOTSTRAP_ADMIN_USERNAME=' + AdminPage.Values[0] + #13#10 +
       'BOOTSTRAP_ADMIN_PASSWORD=' + AdminPage.Values[1] + #13#10 +
       'BOOTSTRAP_ADMIN_FULLNAME=Администратор' + #13#10 +
-      'REPORTS_API_URL=' + ReportsPage.Values[0] + #13#10; // <--- ДОБАВЛЕНО
+      'REPORTS_API_URL=' + ReportsPage.Values[0] + #13#10;
     SaveStringToFile(EnvFile, UTF8Encode(EnvContent), False);
   end;
 end;

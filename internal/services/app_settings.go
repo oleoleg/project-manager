@@ -12,6 +12,7 @@ import (
 
 	"github.com/oleoleg/project-manager/internal/config"
 	"github.com/oleoleg/project-manager/internal/db"
+	"github.com/oleoleg/project-manager/internal/version"
 )
 
 // ServerSettingsService — серверные настройки: read-only снимок из cfg
@@ -68,6 +69,9 @@ type ServerSettingsSnapshot struct {
 	SessionSecret    string
 	ReportsAPIURL    string
 	DocxContractsDir string
+	AppVersion       string
+	AgentVersion     string
+	TrayVersion      string
 }
 
 func (s *ServerSettingsService) Snapshot() ServerSettingsSnapshot {
@@ -83,6 +87,10 @@ func (s *ServerSettingsService) Snapshot() ServerSettingsSnapshot {
 		SessionSecret:    s.cfg.SessionSecret,
 		ReportsAPIURL:    s.ReportsAPIURL(),
 		DocxContractsDir: s.DocxContractsDir(),
+
+		AppVersion:   version.Server,
+		AgentVersion: version.Agent,
+		TrayVersion:  version.Tray,
 	}
 }
 

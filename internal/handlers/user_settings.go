@@ -115,8 +115,8 @@ func (h *SettingsHandler) SaveDashboard(w http.ResponseWriter, r *http.Request) 
 // DownloadAgent отдаёт клиентский инсталлятор ProjectManager-Agent-Setup.exe.
 // Доступен любому авторизованному пользователю (роут под RequireAuth).
 func (h *SettingsHandler) DownloadAgent(w http.ResponseWriter, r *http.Request) {
-	// Ищем инсталлятор в web/downloads рядом с baseDir,
-	// а если сервер запущен из корня проекта (go run) — в dist/web/downloads.
+	// Ищем инсталлятор в downloads/ рядом с baseDir,
+	// а если сервер запущен из корня проекта (go run) — в dist/downloads.
 	exePath, err := os.Executable()
 	if err != nil {
 		log.Printf("download agent: exe: %v", err)
@@ -126,14 +126,14 @@ func (h *SettingsHandler) DownloadAgent(w http.ResponseWriter, r *http.Request) 
 	baseDir := filepath.Dir(exePath)
 
 	candidates := []string{
-		filepath.Join(baseDir, "web", "downloads", "ProjectManager-Agent-Setup.exe"),
-		filepath.Join(baseDir, "dist", "web", "downloads", "ProjectManager-Agent-Setup.exe"),
+		filepath.Join(baseDir, "downloads", "ProjectManager-Agent-Setup.exe"),
+		filepath.Join(baseDir, "dist", "downloads", "ProjectManager-Agent-Setup.exe"),
 	}
 
 	if wd, err := os.Getwd(); err == nil {
 		candidates = append(candidates,
-			filepath.Join(wd, "dist", "web", "downloads", "ProjectManager-Agent-Setup.exe"),
-			filepath.Join(wd, "web", "downloads", "ProjectManager-Agent-Setup.exe"),
+			filepath.Join(wd, "dist", "downloads", "ProjectManager-Agent-Setup.exe"),
+			filepath.Join(wd, "downloads", "ProjectManager-Agent-Setup.exe"),
 		)
 	}
 
@@ -180,13 +180,13 @@ func findAgentInstaller() (string, error) {
 	baseDir := filepath.Dir(exePath)
 
 	candidates := []string{
-		filepath.Join(baseDir, "web", "downloads", "ProjectManager-Agent-Setup.exe"),
-		filepath.Join(baseDir, "dist", "web", "downloads", "ProjectManager-Agent-Setup.exe"),
+		filepath.Join(baseDir, "downloads", "ProjectManager-Agent-Setup.exe"),
+		filepath.Join(baseDir, "dist", "downloads", "ProjectManager-Agent-Setup.exe"),
 	}
 	if wd, err := os.Getwd(); err == nil {
 		candidates = append(candidates,
-			filepath.Join(wd, "dist", "web", "downloads", "ProjectManager-Agent-Setup.exe"),
-			filepath.Join(wd, "web", "downloads", "ProjectManager-Agent-Setup.exe"),
+			filepath.Join(wd, "dist", "downloads", "ProjectManager-Agent-Setup.exe"),
+			filepath.Join(wd, "downloads", "ProjectManager-Agent-Setup.exe"),
 		)
 	}
 	for _, c := range candidates {

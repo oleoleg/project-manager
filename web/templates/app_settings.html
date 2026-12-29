@@ -12,6 +12,9 @@
   <div class="collapsible-body">
     <table class="data-table">
       <tbody>
+        <tr><th>Версия сервера</th><td>{{ .S.AppVersion }}</td></tr>
+        <tr><th>Версия агента</th><td>{{ .S.AgentVersion }}</td></tr>
+        <tr><th>Версия треи</th><td>{{ .S.TrayVersion }}</td></tr>
         <tr><th style="width:220px">APP_ENV</th><td>{{ .S.AppEnv }}</td></tr>
         <tr><th>HTTP_PORT</th><td>{{ .S.HTTPPort }}</td></tr>
         <tr><th>BaseDir (рабочая папка)</th><td><code class="server-path">{{ .BaseDir }}</code></td></tr>
@@ -21,6 +24,24 @@
         <tr><th>Инсталлятор агента</th><td><code class="server-path">{{ .AgentInstallerPath }}</code></td></tr>
       </tbody>
     </table>
+  </div>
+</div>
+
+<div class="collapsible">
+  <div class="collapsible-header"><h3>Обновление серверной части</h3></div>
+  <div class="collapsible-body">
+    <p style="margin-bottom:12px;">
+      Текущая версия: <strong>{{ .S.AppVersion }}</strong>
+    </p>
+    <form method="post" action="/admin/server-settings/update" enctype="multipart/form-data" class="form"
+          onsubmit="return confirm('Установить обновление? Служба будет перезапущена, текущие настройки и БД сохранятся.');">
+      <label>Архив обновления (.zip: project-manager.exe + web/)
+        <input type="file" name="update_zip" accept=".zip" required>
+      </label>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Загрузить и установить</button>
+      </div>
+    </form>
   </div>
 </div>
 
